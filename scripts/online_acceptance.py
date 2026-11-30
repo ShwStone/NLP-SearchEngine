@@ -42,7 +42,7 @@ TIMINGS_KEYS = frozenset({"lexical", "router", "encode", "vector", "fusion"})
 SCORE_KIND_BY_EXECUTED = {
     "lexical": ("bm25", "tfidf"),
     "dense": ("cosine",),
-    "hybrid": ("rrf",),
+    "hybrid": ("rrf", "minmax"),
 }
 VECTOR_USED_BY_MODE = {"lexical": False, "dense": True, "hybrid": True, "adaptive": None}
 REQUIRED_VECTOR_EXPECTATIONS = (

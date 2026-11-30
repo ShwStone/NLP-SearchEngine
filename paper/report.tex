@@ -1,0 +1,548 @@
+% !TEX program = xelatex
+\documentclass[10pt, a4paper, UTF8, fontset=none]{ctexart}
+
+% -------------------- Typography & Page Geometry --------------------
+\usepackage[a4paper, top=2.1cm, bottom=2.1cm, left=2.0cm, right=2.0cm, headheight=14pt]{geometry}
+\usepackage{fontspec}
+\setmainfont{DejaVu Serif}[Scale=0.93]
+\setsansfont{DejaVu Sans}[Scale=0.92]
+\setmonofont{DejaVu Sans Mono}[Scale=0.86]
+
+\setCJKmainfont[ItalicFont={KaiTi}]{Noto Serif CJK SC}
+\setCJKsansfont{Noto Sans CJK SC}
+\setCJKmonofont{Noto Sans Mono CJK SC}
+
+\linespread{1.22}
+\setlength{\parskip}{0.32em}
+\setlength{\emergencystretch}{2.5em}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+
+% -------------------- Mathematics & Tables --------------------
+\usepackage{amsmath, amssymb, mathtools}
+\usepackage{booktabs, tabularx, multirow, array, threeparttable}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{cite}
+\usepackage[colorlinks=true, linkcolor=NavyBlue, citecolor=TealBlue, urlcolor=RoyalBlue]{hyperref}
+
+\definecolor{NavyBlue}{HTML}{1E3A8A}
+\definecolor{RoyalBlue}{HTML}{2563EB}
+\definecolor{TealBlue}{HTML}{0F766E}
+\definecolor{SlateGray}{HTML}{475569}
+\definecolor{SoftBg}{HTML}{F8FAFC}
+\definecolor{AccentBorder}{HTML}{2563EB}
+
+\captionsetup{
+  font={small},
+  labelfont={bf, color=NavyBlue},
+  labelsep=quad,
+  skip=5pt
+}
+
+\tcbset{
+  insightbox/.style={
+    enhanced,
+    breakable,
+    colback=SoftBg,
+    colframe=AccentBorder,
+    boxrule=0.6pt,
+    leftrule=3.2pt,
+    arc=2pt,
+    left=8pt, right=8pt, top=5pt, bottom=5pt,
+    fontupper=\small
+  }
+}
+
+\ctexset{
+  section = {
+    format = \Large\bfseries\sffamily\color{NavyBlue},
+    beforeskip = 1.15em,
+    afterskip = 0.55em
+  },
+  subsection = {
+    format = \large\bfseries\sffamily\color{NavyBlue!88!black},
+    beforeskip = 0.85em,
+    afterskip = 0.35em
+  },
+  subsubsection = {
+    format = \normalsize\bfseries\sffamily\color{SlateGray},
+    beforeskip = 0.6em,
+    afterskip = 0.25em
+  }
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{SlateGray} 面向百万级中文语料的自适应混合搜索引擎与预算受限重排路由研究}
+\fancyhead[R]{\small\color{SlateGray} 自然语言处理课程大作业结题报告}
+\fancyfoot[C]{\small\color{SlateGray}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\hypersetup{
+  pdftitle={面向百万级中文语料的自适应混合搜索引擎与预算受限重排路由研究},
+  pdfauthor={NLP-SearchEngine Project},
+  pdfsubject={Natural Language Processing Course Project Report}
+}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{R}{>{\raggedleft\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+
+\begin{document}
+
+% -------------------- Title Block --------------------
+\begin{center}
+  {\LARGE\bfseries\sffamily\color{NavyBlue} 面向百万级中文语料的自适应混合搜索引擎与\\预算受限重排路由研究}\\[0.65em]
+  {\normalsize\sffamily 自然语言处理课程大作业技术报告 \quad|\quad 在线演示系统：\url{https://search.shwstone.cn}}\\[0.35em]
+  {\small\color{SlateGray} 三规模实证基准：自建清洗新闻语料（20,000 篇）$\cdot$ DuReader 问答子集（100,000 篇）$\cdot$ DuReader 官方全集（8,096,668 篇）}
+\end{center}
+
+\vspace{0.2em}
+\begin{tcolorbox}[colback=SoftBg, colframe=SlateGray!45, boxrule=0.5pt, arc=2pt, left=10pt, right=10pt, top=7pt, bottom=7pt]
+\noindent\textbf{\sffamily\color{NavyBlue} 摘\quad 要：}
+围绕中文大规模文本检索中“精确字面匹配与深层语义泛化难以兼顾”“高维近似最近邻与交叉编码器算力开销高昂”以及“跨领域静态融合容易发生负向拖累”三大核心矛盾，本文从零设计、实现并公网部署了一套契约驱动的多尺度中文自适应混合搜索引擎。系统在架构上严格区分两个层次：\textbf{第一层（Tier-1 在线生产检索引擎）}面向实时交互与高并发吞吐，构建无第三方分词依赖的字符二元倒排索引（\texttt{compact-packed-v1}）与 \texttt{BGE-small-zh-v1.5} 稠密向量索引，集成布尔/短语语法树硬过滤、IDF 正则化伪相关反馈（RM3）、基于 \texttt{Qwen2.5-1.5B-Instruct} 的阻尼受控查询扩写、零模型开销规则自适应路由以及加权倒数秩融合（Weighted RRF）与正下界最小—最大线性融合（Positive-Floor Min-Max）；\textbf{第二层（Tier-2 离线重排预算分配研究分支）}针对两阶段交叉编码器（\texttt{bge-reranker-base}）算力受限问题，提出基于最大熵软教师蒸馏、挑战者—对手成对优势学习及文档级涨跌分解的边界换位路由算法。
+
+在三套跨越两个数量级与两种语体领域的基准语料上，本文采用严格的开发集选参、留出测试集冻结评测与 10,000 次配对 Bootstrap 显著性检验，获得四项核心结论：（1）\textbf{领域优势反转机理}：自建长文新闻库（70.9\% 文档超 512 词元）中 BM25 显著优于受截断影响的稠密检索（nDCG@10 $0.9168$ vs.\ $0.7513$），等权 RRF 混合反而退化至 $0.8511$；在线规则路由仅触发 21.3\% 向量调用即取得 $0.9082$（超越固定混合 $+0.0572^*$，热态 HTTP P50 $19.6\text{ ms}$），而开发集选定的正下界 Min-Max 融合（$\alpha_{\text{dense}}=0.25$）进一步提升至 $0.9284$（MRR@10 $0.9878$）。反之，在口语问答语料 DuReader 100k 与 8.1M 全集上稠密检索显著占优（$0.2648$ 与 $0.2560$），将 100k 训练集选定的融合超参零样本迁移至 8.1M 全集后，Min-Max 融合达 $0.2566$，彻底消除等权 RRF 的 $-0.0463$ 融合退化。（2）\textbf{受控扩写权衡}：\texttt{Qwen2.5-1.5B} 语义扩写在 DuReader 100k 上显著提升稠密检索 $+0.0102^*$（达 $0.2750$），词法阻尼权重 $\lambda_{\text{slm}}=0.35$ 在新闻 20k 上显著提升 BM25 $+0.0095^*$ 并有效抑制未加权扩写在 8.1M 上的主题漂移。（3）\textbf{二阶重排预算分配}：在统一 21,676 对交叉编码器预算（较固定深度 CE-33 节省 10.02\% 算力）下，文档级净收益分解路由取得 $0.4372$ nDCG@10，显著超越同特征集 ExtraTrees 基线 $+0.0130^*$。（4）\textbf{810 万级系统性能}：通过 NumPy 稀疏并集向量化、自适应全文 \texttt{bincount} 门限与 Numba 机器码解码缓存，8.1M 语料 64 条同组查询 BM25 服务端 P50 从 $685\text{ ms}$ 降至 $43\text{ ms}$（加速 $15.93\times$，Top-10 排名与六位小数得分零误差，开启 \texttt{TCP\_NODELAY} 后实测完整 HTTP P50 为 $32.3\text{ ms}$）；热态 HNSW（$\text{ef}=64$）结合双端 8 线程调优使单路稠密检索服务端 P50 降至 $15.0\text{ ms}$、四路并发延迟降低 $8.6\times$。全部三套语料实时检索、四模式并排对比与毫秒级全文阅读已在公网稳定开放。\\[0.25em]
+\textbf{\sffamily\color{NavyBlue} 关键词：} 中文信息检索；自适应混合检索；查询扩写；最小—最大分数融合；重排预算路由；向量化倒排评分
+\end{tcolorbox}
+
+% ====================================================================
+\section{引言与问题定义}
+\label{sec:intro}
+
+现代信息检索系统普遍面临词法稀疏检索（Lexical Retrieval）与稠密语义检索（Dense Passage Retrieval）之间的结构性权衡\cite{robertson2009bm25, xiao2024bge, khattab2020colbert}。以 BM25 为代表的倒排词法模型具备精确捕获专有实体、数字年份、法条编号与显式布尔逻辑的能力，且无需预训练参数即可跨领域部署；然而，当用户以口语化短问句发起检索、查询词与目标段落存在同义改写或上下位概念鸿沟时，纯字面匹配极易遭遇“词汇失配（Vocabulary Mismatch）”瓶颈\cite{lavrenko2001rm3, wang2023query2doc}。双塔稠密编码器（Bi-Encoder）将查询与文档映射至共享连续向量空间，借助近似最近邻（ANN）图索引（如 HNSW\cite{malkov2020hnsw}）弥补了语义召回短板，但同时引入三方面突出代价：其一，受限于 Transformer 自注意力二次复杂度，主流检索编码器通常将最大输入长度截断于 512 词元，导致长篇文档中后段关键事实丢失；其二，每次查询均需执行神经网络前向编码与高维图搜索，在高并发 CPU 服务场景下显著抬升尾延迟；其三，当一阶混合检索与二阶交叉编码器重排（Cross-Encoder Reranking\cite{nogueira2019bert}）串联时，固定候选深度对简单查询造成算力冗余，而盲目两路等权融合在单一模态强占优的语料上甚至会引入低置信噪声候选，造成“混合劣于单路”的负迁移现象。
+
+现有课程级检索原型往往停留于几万篇小规模静态数据的离线脚本验证：或直接调用封装黑盒库而缺乏底层倒排格式与在线契约设计，或在测试集上反复调参导致超参数泄漏，亦或将离线批量重排实验与线上单查询实时服务混为一谈。针对上述痛点，本文以“可验证契约、零泄漏评测、百万级实测性能与公网可交互体验”为核心准则，系统性开展研究与工程构建，主要贡献如下：
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt, topsep=2pt]
+  \item \textbf{契约解耦的双层检索架构与公网多库实时服务}：严格分离离线构建（\texttt{offline/}）、冻结接口契约（\texttt{contracts/}）、Tier-1 在线生产检索引擎（\texttt{online/}）与 Tier-2 离线重排预算研究（\texttt{evaluation/}）。公网演示站（\url{https://search.shwstone.cn}）同时承载 2 万长文新闻、10 万问答子集与 810 万官方全集三套语料的四模式实时检索、四路并排对比、动态命中密度摘要（KWIC）及 $O(\log N)$ 毫秒级原文阅读。
+  \item \textbf{跨尺度“领域优势反转”机理实证与零泄漏融合修复}：在严格隔离开发集选参与测试集评测的前提下，首次在同一套中文双索引引擎上量化揭示了长文新闻与短句问答之间的模态优势反转，通过 BGE 512 词元截断分层、不完整标注池浓缩指标（Condensed $\text{nDCG}'@10$\cite{sakai2007condensed} 与 $\text{bpref}$\cite{buckley2004bpref}）、去种子文档敏感性检验及四粒度中文分词消融给出因果解释；进而提出带严格正下界的 Min-Max 分数归一化融合与加权 RRF，实现单分支端点严格保序与跨规模零样本超参迁移。
+  \item \textbf{IDF 正则化 RM3 与阻尼小语言模型（SLM）双路径受控扩写}：修正传统无 IDF 词频反馈易受高频停用二元组主导的缺陷，实现基于 BM25 Softmax 后验与文档模型平滑的 IDF-RM3；同时部署本地 FP16 \texttt{Qwen2.5-1.5B-Instruct}\cite{qwen25} 确定性查询扩写守护进程，揭示词法阻尼权重（$\lambda_{\text{slm}}=0.35$）与原始查询路由锚定在抑制主题漂移中的关键作用。
+  \item \textbf{两阶段算力受限下的自适应路由探索}：在一阶在线场景验证基于词汇覆盖率与 Top-2 相对分差的零开销规则门控；在二阶离线交叉编码器场景，发现升级候选池深度时的负向损失有 $66.5\%$ 源于“仍在前十但名次下降”的文档折扣损失，据此提出最大熵软教师蒸馏与挑战者—对手净收益分解模型，在节省 $10.02\%$ 重排算力条件下显著优于同特征集树模型基线。
+  \item \textbf{810 万级检索延迟数量级压缩与零误差等价验证}：针对 8,096,668 篇文档、858 万词项的在线内存与延迟瓶颈，设计紧凑定长数值块索引、Numba JIT 解码缓存、稀疏并集与全文 \texttt{bincount} 自适应门限，以及 HTTP Keep-Alive \texttt{TCP\_NODELAY} 与 HNSW/Torch 并发线程池调优，在保证 64 条基准查询 Top-10 排序与六位小数得分完全一致的前提下实现 $15.93\times$ BM25 加速与 $15.0\text{ ms}$ 热态稠密检索。
+\end{enumerate}
+
+% ====================================================================
+\section{系统整体架构与工程契约设计}
+\label{sec:arch}
+
+为避免算法迭代破坏线上可用性或造成离线评测与在线行为脱节，整个仓库以不可变数据契约（\texttt{contracts/}）为轴心组织为四个解耦模块。图~\ref{fig:architecture} 给出了系统从底层双索引构建、Tier-1 实时在线服务到 Tier-2 离线二阶重排研究分支的完整数据流。
+
+\begin{figure}[t!]
+  \centering
+  \includegraphics[width=0.99\textwidth]{figs/fig1_architecture.pdf}
+  \caption{系统整体双层架构图。顶层为离线构建的紧凑词法索引与 Qdrant 稠密向量索引；中层（蓝框实线）为公网实时运行的 Tier-1 在线混合检索引擎与多数据源反向代理网关；底层（黄框虚线）为基于首轮导出候选池开展配额优化探索的 Tier-2 离线交叉编码器重排预算研究分支。}
+  \label{fig:architecture}
+\end{figure}
+
+\subsection{核心契约与版本化配置边界}
+系统通过四项静态契约消除跨模块隐式耦合：（1）\textbf{分词与偏移契约}（\texttt{contracts/analyzer.py}）：规定离线建库、在线查询解析与正文高亮共享完全一致的规范化及字符偏移规则，索引清单写入分词器配置哈希 \texttt{analyzer\_hash}，加载时自动核验；（2）\textbf{索引读取契约}（\texttt{contracts/reader.py}）：统一内存索引与磁盘打包索引的 \texttt{df}、\texttt{frequency\_arrays}、\texttt{document\_lengths} 及按需正文读取接口，使在线打分器无需感知底层存储介质；（3）\textbf{向量身份契约}（\texttt{contracts/retrieval.py}）：在 \texttt{vector\_manifest.json} 中固化语料 \texttt{corpus\_sha256}、编码模型 ID、Git Revision、向量维度、最大词元数与查询前缀（\texttt{为这个句子生成表示以用于检索相关文章：}），启动时强制校验词法库与向量库身份一致；（4）\textbf{在线 API 与版本化服务配置}（\texttt{contracts/api.py}, \texttt{online/serving\_config.py}）：以 JSON Schema v1 约束单文件配置，禁止 CLI 零散参数与配置文件混用，严格校验请求体字节上限（\texttt{max\_body\_bytes}）并输出脱敏结构化检索日志。
+
+\subsection{公网三数据源网关与前端交互闭环}
+公网演示环境采用“云端轻量接入 + 本地高性能计算”的混合拓扑：阿里云公网节点部署 Nginx 终止 TLS 1.2/1.3、启用 JSON/静态资源 Gzip 压缩并配置精细化并发与突发限流（\texttt{rate=15r/s, burst=30}，兼容四模式并排对比请求）；检索流量经启用保活心跳与自动重连的 SSH 反向隧道转发至本地服务器回环网关（\texttt{online.gateway:18083}），再路由至三个独立隔离的 \texttt{online.server} 进程（分别承载 \texttt{news20k}、\texttt{mini100k} 与 \texttt{official8m}）及共享 GPU 扩写守护进程（\texttt{online.slm\_server:18190}）。在本次系统审计中，我们定位并消除了 Python 标准库 \texttt{BaseHTTPRequestHandler} 在启用 \texttt{HTTP/1.1} 长连接时因分两次调用 \texttt{write()} 发送响应头与响应体而触发的 Linux Nagle 算法与延迟确认（Delayed ACK）耦合停顿（固定引入约 $40\text{ ms}$ 额外延迟），在网关、检索服务与扩写服务套接字上统一启用 \texttt{TCP\_NODELAY}，使单次跨网关检索往返延迟立降约 $40\text{--}80\text{ ms}$。
+
+面向用户体验，前端单页应用（\texttt{web/}，零外部框架依赖，覆盖 31 项 Node 单元回归测试）实现了完整的检索与分析闭环：（1）支持四模式一键切换及\textbf{四路并排同屏对比视图}（自动计算词法与稠密 Top-10 重合率并解释路由触发原因）；（2）开放词法打分器（BM25 / TF-IDF）、查询扩写器（无 / IDF-RM3 / Qwen2.5-1.5B SLM）及混合融合策略（等权 RRF / 新闻偏词法加权 / 问答偏语义加权 / 正下界 Min-Max）实时调参；（3）基于 Unicode 码位精确切片实现\textbf{原查询词（琥珀色）与扩写词（青蓝色）双色区分高亮}，并采用最大命中密度滑动窗口生成动态上下文摘要（KWIC）；（4）配备右侧滑出式全文精读抽屉，依托离线构建的 12 字节有序哈希二分查找侧车文件（\texttt{docid\_map}，810 万文档仅占 $97.2\text{ MB}$，零常驻内存），在 $O(1)/O(\log N)$ 时间内完成任意规模语料的毫秒级全文调取与命中定位。
+
+% ====================================================================
+\section{检索、扩写、融合与路由核心方法}
+\label{sec:methods}
+
+\subsection{零依赖中文二元分词与布尔短语解析}
+为消除第三方词典分词器在专有名词、新词与跨环境复现上的不确定性，\texttt{contracts/analyzer.py} 对输入文本执行 NFKC 兼容归一化与小写转换后，按两类规则提取带精确起止码位偏移 $[s_j, e_j)$ 的词元序列：（1）连续拉丁字母与数字极大子串直接作为单个词元；（2）连续中日韩统一表意文字串 $c_1 c_2 \dots c_m$，当 $m=1$ 时保留单字 $c_1$，当 $m \ge 2$ 时按步长 1 滑动提取全部相邻字符二元组 $\{c_i c_{i+1}\}_{i=1}^{m-1}$。在查询侧，\texttt{online/parser.py} 实现递归下降语法分析器，支持显式布尔算子 \texttt{AND}、\texttt{OR}、\texttt{NOT}、括号优先级与双引号精确短语 \texttt{"..."}。当检测到显式逻辑约束（$\texttt{explicit\_constraints}=\text{True}$）时，引擎先在倒排位置表上执行严格布尔集合运算与短语连续位置核验（$\text{pos}(t_{k+1}) = \text{pos}(t_k)+1$）得到合法候选集 $\mathcal{C}_{\text{bool}}$，再于 $\mathcal{C}_{\text{bool}}$ 内执行相关性打分，确保硬性语法语义不被近似向量检索破坏。
+
+\subsection{词法相关性打分：BM25、长度归一化解耦与 TF-IDF}
+设语料库文档总数为 $N$，文档 $d$ 的词元总长度为 $|d|$，全库平均长度为 $\text{avgdl}$。对于经分析器展开并合并重复项后的查询词集合 $q$（原查询词默认权重 $w_q(t)=1$，扩写词赋予受控权重 $w_q(t)=\lambda$），系统默认采用 Robertson--Zaragoza BM25 打分函数\cite{robertson2009bm25}：
+\begin{equation}
+  \text{Score}_{\text{BM25}}(q, d) = \sum_{t \in q \cap d} w_q(t) \cdot \ln\!\left(1 + \frac{N - \text{df}(t) + 0.5}{\text{df}(t) + 0.5}\right) \cdot \frac{\text{tf}(t, d)\,(k_1 + 1)}{\text{tf}(t, d) + k_1\!\left(1 - b + b\,\frac{|d|}{\text{avgdl}}\right)}
+  \label{eq:bm25}
+\end{equation}
+其中默认超参数取标准值 $k_1 = 1.2, b = 0.75$。作为对比基线，系统同时实现次线性词频 TF-IDF 打分函数\cite{salton1988tfidf}：
+\begin{equation}
+  \text{Score}_{\text{TF-IDF}}(q, d) = \sum_{t \in q \cap d} w_q(t) \cdot \bigl(1 + \ln \text{tf}(t, d)\bigr) \cdot \ln\!\left(\frac{N}{\text{df}(t)}\right)
+  \label{eq:tfidf}
+\end{equation}
+注意到式~\eqref{eq:bm25} 与式~\eqref{eq:tfidf} 同时存在两处结构差异：\textbf{词频饱和机制}（有界分式 vs.\ 无界对数增长）与\textbf{文档长度惩罚机制}（参数 $b$ 控制的长度比归一化 vs.\ 无长度约束）。以往简单对比 BM25 与 TF-IDF 会将两种效应混杂；为此，我们在第~\ref{sec:exp_ablation} 节专门引入固定 $k_1=1.2, b=0$ 的受控变体 $\text{BM25}(b=0)$，并配合 $(k_1, b)$ 二维网格实验严格分离长度归一化与词频饱和各自的真实贡献。
+
+\subsection{双路径受控查询扩写：IDF 正则化 RM3 与阻尼 SLM}
+为缓解词汇失配并严防扩写词喧宾夺主导致“主题漂移（Query Drift）”，系统设计了无监督统计反馈与轻量生成式语义扩写两条互补路径（当查询含显式布尔/短语约束时自动旁路扩写以维护精确过滤契约）：
+
+\paragraph{（1）IDF 正则化伪相关反馈（IDF-RM3）。}
+传统朴素伪相关反馈直接按首轮前列文档的原始词频累加选词，在中文二元分词下极易选入“的在”“是在”“了一”等跨主题高频虚词二元组。我们在 \texttt{online/expanders.py} 中将其重构为基于 BM25 温度缩放后验与集合逆文档频率联合正则的关联模型\cite{lavrenko2001rm3}：取首轮 BM25 前 $M=8$ 篇反馈文档 $\mathcal{F}=\{d_1, \dots, d_M\}$，以首篇得分自适应设定温度 $\tau = \max(0.25\, s_{d_1}, 1.0)$ 计算反馈文档后验权重 $P(d \mid q) = \frac{\exp((s_d - s_{d_1})/\tau)}{\sum_{d' \in \mathcal{F}} \exp((s_{d'} - s_{d_1})/\tau)}$；滤除高文档频率背景词（$\text{df}(t) > 0.12 N$）与纯数字噪声后，结合 Dirichlet 平滑文档语言模型估计关联度并乘以集合 IDF 区分度，筛选前 $E=6$ 个新词元注入二次检索，其查询词权重按首名扩写词归一化并限制在 $[0.08, 0.35]$ 阻尼区间内。
+
+\paragraph{（2）基于 \texttt{Qwen2.5-1.5B-Instruct} 的确定性受控扩写（Damped SLM）。}
+伪相关反馈受限于“首轮词法必须至少命中部分相关文档”的前提；当首轮完全失配时，外部参数化世界知识更具优势\cite{wang2023query2doc}。我们在本地 GPU 部署 \texttt{Qwen/Qwen2.5-1.5B-Instruct}（Revision \texttt{989aa798}，FP16 精度，贪婪解码 $\text{do\_sample}=\text{False}$，最大生成 28 词元）常驻守护服务 \texttt{online.slm\_server}，并配以确定性清洗算子 $\mathcal{S}(\cdot)$：截断首行、剥离标点编号、去重并仅保留最多 5 个长度在 $2\text{--}14$ 字符的核心同义词、上下位概念或实体词。针对不同模态的表示特性，系统采取\textbf{非对称注入与路由锚定设计}：
+\begin{itemize}[leftmargin=1.8em, itemsep=1pt, topsep=1pt]
+  \item \textbf{词法侧阻尼注入}：将 $\mathcal{S}(g_\theta(q))$ 经二元分析器切分的新词元赋予阻尼权重 $\lambda_{\text{slm}} = 0.35$（原查询词保持 $1.0$），防止单个低 DF 幻觉实体词在逆文档频率放大下压倒用户原始意图；
+  \item \textbf{稠密侧语义拼接}：将扩写短语拼接为 $q_{\text{sem}} = q \oplus \text{`` ''} \oplus \mathcal{S}(g_\theta(q))$ 送入 BGE 查询编码器，利用自注意力上下文池化平滑扩写噪声；
+  \item \textbf{自适应路由特征锚定}：在 \texttt{adaptive} 模式下，门控所需的词汇覆盖率与首轮分差始终基于\textbf{未扩写原始查询 $q$} 计算，避免扩写人为改变查询统计分布而误导路由决策（第~\ref{sec:exp_ablation} 节通过受控对照验证了该设计的合理性）。
+\end{itemize}
+
+\subsection{双模态融合：加权倒数秩融合与正下界最小—最大线性融合}
+设词法分支与稠密分支各自返回按得分降序排列的前 $K_c$（默认 $K_c=200$）个候选列表 $C_L$ 与 $C_V$。标准等权倒数秩融合（Equal RRF\cite{cormack2009rrf}）完全丢弃原始分差幅度且强制两路权重 $1:1$ 对称；在单路显著强于另一路的领域中，弱分支前排不相关文档会获得与强分支同等的秩投票。为此，我们在 \texttt{online/fusion.py} 中实现两种可调优且满足端点保序性质的融合算子：
+
+\paragraph{（1）加权倒数秩融合（Weighted RRF）。}
+引入非负分支权重 $(w_L, w_V)$（不全为零）与平滑常数 $c > 0$，候选并集 $C_L \cup C_V$ 中文档 $d$ 的融合得分为：
+\begin{equation}
+  \text{Score}_{\text{WRRF}}(d) = \sum_{i \in \{L, V\}} \mathbb{I}[d \in C_i] \cdot \frac{w_i}{c + \text{rank}_i(d)}
+  \label{eq:wrrf}
+\end{equation}
+其中 $\text{rank}_i(d) \in \{1, 2, \dots, |C_i|\}$ 为 1 起始名次，$\mathbb{I}[\cdot]$ 为指示函数。同分时以最小最优名次及文档内部序号确定性消歧。当 $(w_L, w_V)=(1, 1), c=60$ 时退化为经典 RRF；当 $w_V=0$ 或 $w_L=0$ 时严格退化为纯词法或纯稠密排序。
+
+\paragraph{（2）正下界最小—最大归一化融合（Positive-Floor Min-Max Fusion）。}
+直接对候选池内执行普通最小—最大归一化 $\frac{s - s_{\min}}{s_{\max} - s_{\min}}$ 存在一个隐蔽缺陷：分支内第 $|C_i|$ 名候选的归一化得分恒为 $0$，与完全未进入该分支候选池（$\mathbb{I}[d \in C_i]=0$）的文档无法区分，从而在单分支权重端点（如 $\alpha_{\text{dense}}=0$ 或 $1$）发生尾部平局乱序。本文引入与候选池规模自适应的正下界 $\epsilon_i = \frac{1}{|C_i| + 1} \in (0, 0.5]$，定义分支内归一化得分为\cite{montague2001normalization}：
+\begin{equation}
+  \tilde{s}_i(d) = \begin{cases}
+    0, & d \notin C_i \\[2pt]
+    1, & d \in C_i \text{ 且 } s_{i,\max} = s_{i,\min} \\[2pt]
+    \epsilon_i + (1 - \epsilon_i)\,\dfrac{s_i(d) - s_{i,\min}}{s_{i,\max} - s_{i,\min}}, & d \in C_i \text{ 且 } s_{i,\max} > s_{i,\min}
+  \end{cases}
+  \label{eq:minmax_norm}
+\end{equation}
+进而给定稠密权重占比 $\alpha_{\text{dense}} \in [0, 1]$，计算凸组合融合得分：
+\begin{equation}
+  \text{Score}_{\text{MinMax}}(d) = (1 - \alpha_{\text{dense}})\,\tilde{s}_L(d) + \alpha_{\text{dense}}\,\tilde{s}_V(d)
+  \label{eq:minmax}
+\end{equation}
+由 $\epsilon_i > 0$ 可严格证明：对任意命中文档 $d \in C_i$ 均有 $\tilde{s}_i(d) \ge \epsilon_i > 0 = \tilde{s}_i(d_{\text{miss}})$，不仅保留了强置信榜首文档相对次名文档的真实分差优势（如 BM25 精确命中罕见专名时的断层高分），而且在 $\alpha_{\text{dense}}=0$ 与 $\alpha_{\text{dense}}=1$ 端点处与纯 BM25 和纯 Dense 保持逐名次严格等价。
+
+\subsection{Tier-1 在线零开销规则自适应路由}
+在一阶实时检索中，若路由器自身需要运行深度神经网络编码，则其推理开销已与直接执行一次稠密检索相当。因此，\texttt{online/router.py} 中的 \texttt{RuleRouter}（策略版本 \texttt{rules-v1}）仅利用首轮稀疏并集 BM25 已产生的副产物提取三项零额外计算特征：（1）显式语法标志 $f_{\text{bool}} \in \{0, 1\}$；（2）唯一查询词元词表覆盖率 $\text{cov}(q) = \frac{|\{t \in U(q) : \text{df}(t) > 0\}|}{|U(q)|}$；（3）首轮 Top-2 相对分差 $\text{gap}(q) = \frac{s_1 - s_2}{\max(|s_1|, 10^{-12})}$（命中不足 2 篇时记为 $\text{None}$）。在线路由门控规则定义为：
+\begin{equation}
+  \text{UseVector}(q) = \neg f_{\text{bool}} \;\land\; \Bigl( n_{\text{hits}} = 0 \;\lor\; \text{cov}(q) < \tau_{\text{cov}} \;\lor\; \text{gap}(q) \text{ is None} \;\lor\; \text{gap}(q) < \tau_{\text{gap}} \Bigr)
+  \label{eq:rule_router}
+\end{equation}
+默认阈值设为 $(\tau_{\text{cov}}, \tau_{\text{gap}}) = (0.70, 0.10)$：当显式布尔约束存在时坚守精确词法过滤；当所有查询词均在词表中充分覆盖且榜首文档相对第二名具备 $\ge 10\%$ 的显著分差时，直接返回词法结果，省去 BGE 编码与 Qdrant HNSW 图搜索开销；仅在存在未登录词（OOV）或前排词法得分胶着歧义时按需唤起向量分支并执行融合。当向量后端异常超时时，自适应模式优雅降级回词法结果并显式标记 $\texttt{fallback}=\text{True}$。
+
+\subsection{Tier-2 离线二阶交叉编码器预算受限路由与文档级净收益分解}
+\label{sec:method_ce}
+当检索系统引入二阶交叉编码器（本文评测采用 \texttt{BAAI/bge-reranker-base}，Revision \texttt{2cfc18c9}，最大序列长度 256）对混合候选池前 $d$ 篇文档重排时，每次查询的计算复杂度与候选深度 $d$ 严格成正比。考虑固定算力配额分配问题：给定一批包含 $N_Q$ 条查询的评测负载，每条查询至少执行基础深度 $d_{\text{low}}=28$ 重排，仅允许其中 $K$ 条查询追加计算第 $29\text{--}40$ 名候选（升级至 $d_{\text{high}}=40$，额外消耗 $12$ 个查询—文档对），总预算严格受限于 $B = 28 N_Q + 12 K$（在 $N_Q=730, K=103$ 时 $B=21,676$ 对，较固定深度 $d=33$ 的 $24,090$ 对节省 $10.02\%$ 算力）。路由器必须在执行任何交叉编码器推理前，仅凭查询与首轮检索可见信息选定升级集合。
+
+\paragraph{为什么直接回归查询级质量差不够？}
+令 $Q_d(q)$ 表示查询 $q$ 在深度 $d$ 重排后的 $\text{nDCG@10}$，真实升级净收益为 $\Delta_q = Q_{40}(q) - Q_{28}(q)$。直接用树模型从查询统计特征回归 $\Delta_q$ 面临双重困难：其一，$\Delta_q$ 是新正例入榜收益与原前十正例名次下滑损失的代数和，同一净差可源于截然不同的文档级事件；我们对 8.1M 训练集留出样本的事后分解表明，\textbf{高达 $66.5\%$ 的升级质量损失并非来自相关文档跌出前十，而是来自仍留在前十但名次后移导致的对数折扣衰减}（例如榜首正例被假阳性挑战者挤至第 3 名，折扣权重由 $1.0$ 骤降至 $0.5$）。其二，硬名额截断会将边界两侧真实收益极相近的样本强行赋予对立监督。为此，我们在 \texttt{evaluation/ce\_factor\_model.py} 中设计五步分解算法：
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt, topsep=2pt]
+  \item \textbf{有理疏忽最大熵软教师（Max-Entropy Soft Teacher）}：借鉴离散选择中的有理疏忽理论\cite{matejka2015rational}，在满足平均升级率 $\mathbb{E}[t_q] = \rho$ 与达到固定 CE-33 训练质量锚点所需期望增益 $\mathbb{E}[t_q \Delta_q] = u$ 的约束下最大化条件二元决策熵，求得唯一内点软分配概率标签：
+  \begin{equation}
+    t_q = \sigma(\alpha + \beta \Delta_q) = \frac{1}{1 + \exp(-(\alpha + \beta \Delta_q))}
+    \label{eq:soft_teacher}
+  \end{equation}
+  在 8.1M 扩展训练集（$62,266$ 条可升级查询）上求得 $(\alpha, \beta) = (-1.7312, 2.2112)$；在 100k 原生开发集（$347$ 条）上独立求得 $(-2.4898, 5.6253)$，全程零接触 $730$ 条报告测试集。
+  \item \textbf{挑战者与在位对手双角色文档提名}：对首轮 BM25 前 200 篇可见候选文档 $d$，利用冻结 BGE 语义向量投影与局部字词覆盖特征分别估计“文档已知相关概率 $p_d$”以及“已知相关条件下落入混合候选池第 $29\text{--}40$ 名新增段的条件概率 $m_d$”。按 $p_d m_d$ 降序提名最多 $8$ 篇\textbf{挑战者（Challengers）}，从其余候选中按 $p_d (1 - m_d)$ 提名最多 $4$ 篇\textbf{潜在在位对手（Incumbents）}。
+  \item \textbf{成对优势学习与基础学生优先级}：构造最多 $8 \times 4 = 32$ 个“挑战者 $\times$ 对手”文档对，预测挑战者相对于对手的正向排名折扣优势 $\max(0, w(r_a) - w(r_b))$（其中 $w(r) = 1/\log_2(r+1)$，前十外取 $0$），将其聚合统计量并入 96 维查询/BM25 前置特征训练 ExtraTrees 回归软教师 $t_q$，输出查询初始优先级得分 $s_q$。
+  \item \textbf{零膨胀正向收益两步分解与双类对手损失估计}：对每篇挑战者 $i \in \{1,\dots,8\}$，将稀疏正向收益拆解为相关性概率 $r_i$、落入候选区间 $k \in \{1\text{ (前28)}, 2\text{ (29--40)}\}$ 的分布 $b_{ik}$、区间内前十贡献实际增加的事件概率 $e_{ik}$ 以及条件正收益幅度 $a_i$，汇总预计上行收益 $\widehat{G}(q) = \sum_{i=1}^8 r_i (b_{i1} e_{i1} + b_{i2} e_{i2}) a_i$；对每篇对手 $j \in \{1,\dots,4\}$，分别回归“跌出前十损失”与“留榜降位折扣损失”，求和得到预计下行损失 $\widehat{L}(q)$。
+  \item \textbf{独立校准去重与配额边界局部换位}：为避免将已隐含于初始分 $s_q$ 中的平均涨跌重复计入，在独立校准集（CAL）上用一元最小二乘拟合条件均值基准 $N(s_q), G_0(s_q), L_0(s_q)$，构造去重修正分：
+  \begin{equation}
+    S(q) = N(s_q) + \bigl[\widehat{G}(q) - G_0(s_q)\bigr] - \bigl[\widehat{L}(q) - L_0(s_q)\bigr]
+    \label{eq:ce_residual}
+  \end{equation}
+  推理时保持高把握头部（前 $78$ 名）与尾部（第 $129$ 名后）不动，仅在配额分界线 $K=103$ 两侧宽度为 $50$ 的边界带（第 $79\text{--}128$ 名）内按 $S(q)$ 重新选出前 $25$ 条授予 CE-40 名额。需要明确指出，该边界排序属于针对固定查询批次的配额分配（Batch-Quota Routing）；若迁移至单条流式到达场景，可将校准分位数阈值固定为静态在线门限。
+\end{enumerate}
+
+% ====================================================================
+\section{810 万级大规模检索性能优化工程}
+\label{sec:perf_eng}
+
+将语料规模从数万篇推升至 DuReader 官方全集（$8,096,668$ 篇文档、$8,578,589$ 个唯一二元词项）时，朴素 Python 字典索引与逐条倒排计算完全无法在单台工作站（AMD Ryzen 9 5950X 16 核 32 线程，运行期约 $25\text{ GiB}$ 可用内存）上提供交互级响应。我们围绕词法计算存储与稠密图检索实施了五项核心工程优化，并通过逐比特/六位小数一致性回归测试确保\textbf{零精度妥协}：
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt, topsep=2pt]
+  \item \textbf{定长数值块索引与 Numba JIT 解码缓存}（\texttt{offline/packed\_index.py}, \texttt{packed\_decode.py}）：将约 $39\text{ GiB}$ 的磁盘倒排表重排为紧凑二进制格式 \texttt{compact-packed-v1}，以连续 \texttt{uint32} 数组存储文档长度与词项倒排块。在线服务启动监听前预热 Numba 机器码解码器，在无 GIL 机器码循环中完成边界核验与块解析，并由容量受控的 512 MiB LRU 块缓存（\texttt{lexical\_cache\_bytes}）承接高频热词，消除重复磁盘 I/O 与 Python 对象拆箱开销。
+  \item \textbf{稀疏并集向量化与大并集全文 \texttt{bincount} 二段自适应门限}（\texttt{online/scorers.py}）：受急切稀疏打分思想\cite{lu2024bm25s}启发，微基准实验表明，若对每个查询词分配长度为 $8.1 \times 10^6$ 的评分数组，低频词查询反而退化一个数量级；反之，若对超 300 万倒排项的高频词查询统一调用 \texttt{np.unique(..., return\_inverse=True)}，归并排序又会推高 P95 尾延迟。我们设定双门限切换策略：（a）当命中倒排总数 $< 64 \times |\text{terms}|$ 时走轻量标量路径；（b）中等规模查询将各词 \texttt{docid} 与向量化权重拼接后，经一次 \texttt{np.unique} 稀疏并集与 \texttt{np.bincount} 累加；（c）当总倒排数 $\ge \max(2\times 10^6, N/4)$ 时自动切换为一次全文稠密 \texttt{bincount} 加布尔掩码提取，最后用 \texttt{np.partition} 线性时间截取 Top-$K$ 边界并按 $(-\text{score}, \text{docid})$ 精确排定同分项。本次升级中，我们将同样的稀疏并集向量化快路径同步扩展至 \texttt{TF-IDF} 打分器。
+  \item \textbf{延迟外部 ID 核验与 12 字节有序文档映射侧车}（\texttt{online/engine.py}, \texttt{docid\_map.py}）：初版向量检索对全部 200 个 ANN 候选逐一随机读取磁盘正文核验外部 MD5 文档 ID，造成大量冗余随机 I/O。优化后在候选融合阶段仅校验内部整型 ID 合法范围与余弦分数，将外部 ID 完整性核验推迟至最终展示的 Top-$K$ 文档并复用摘要读取；同时离线构建按 \texttt{MD5(doc\_id)[:8]} 排序的 12 字节定长记录表，通过磁盘二分查找实现 810 万文档 $O(\log N)$ 原文拉取。
+  \item \textbf{热态 HNSW 搜索束与双端线程池协同调优}：Qdrant 采用 33 段 On-Disk HNSW 承载 18 GiB 512 维 FP32 向量。如第~\ref{sec:exp_perf} 节实证所示，将线上交互检索参数设为 $\text{ef}=64, K_c=200$ 可在保持 $97.8\%$ 参照重合率的同时将向量检索阶段 P50 控制在 $5.96\text{ ms}$；进一步将 Qdrant（\texttt{max\_search\_threads=8, max\_workers=8}）与 PyTorch CPU 编码（\texttt{OMP/MKL\_NUM\_THREADS=8}）协同扩至 8 线程，彻底消除多路并发排队瓶颈。
+\end{enumerate}
+
+% ====================================================================
+\section{实验设置、评测协议与方法论审计}
+\label{sec:setup}
+
+\subsection{三规模跨领域基准数据集与严格零泄漏划分}
+为全面检验系统在不同语料规模、文本长度分布与查询语体下的表现，实验横跨表~\ref{tab:datasets} 所示的三套冻结基准语料。针对早期迭代中曾在测试集直接汇报网格最优值的潜在泄漏隐患，本文重构了统一自动化评测流水线（\texttt{scripts/run\_rigorous\_ablations.py}），严格执行\textbf{开发/训练集选参 $\rightarrow$ 留出测试集单次冻结评估 $\rightarrow$ 跨规模零样本迁移}协议：
+\begin{itemize}[leftmargin=1.8em, itemsep=1pt, topsep=2pt]
+  \item \textbf{自建清洗新闻语料（\texttt{news20k}）}：采集自国内主流权威新闻站点，经正文抽取、低信息密度过滤与 64 位 SimHash\cite{charikar2002simhash} 近重复去重后冻结 $20,000$ 篇长篇新闻报道（BGE 词元中位数达 $1,028$，高达 \textbf{70.92\%} 即 $14,184$ 篇超过 512 词元编码上限）。查询集按独立来源划分为开发集 \texttt{dev}（$n=50$）与正式测试集 \texttt{test}（$n=150$），相关性标注采用多系统池化多级人工/规则核验标注（$0\text{--}3$ 级，全池共 $11,941$ 条判断对）。所有融合与阻尼超参仅在 \texttt{dev}（$n=50$）上选定（选出 $c=10, w_V=0.25, \alpha_{\text{dense}}=0.25$），冻结后在 \texttt{test}（$n=150$）上汇报。
+  \item \textbf{DuReader 网页问答 10 万子集（\texttt{mini100k}）}：源自大规模中文真实百度搜索日志问答基准 DuReader\_\-retrieval\cite{qiu2022dureader} 的分层抽样发布集，包含 $100,000$ 篇网页段落（二元词元平均长度 $224.1$，绝大多数短于 512 词元）、超参选择集 \texttt{train}（$n=172$）与留出评测集 \texttt{dev}（$n=1,020$，含正例同义段落归并去重）。融合超参仅在 \texttt{train}（$n=172$）上选定（选出 $c=10, w_V=5.0, \alpha_{\text{dense}}=0.85$），冻结后在 \texttt{dev}（$n=1,020$）上测试。此外，二阶交叉编码器预算实验按预设隔离协议将 \texttt{mini100k} 查询划分为 $462$ 条开发校准集（$347$ FIT + $115$ CAL）与 $730$ 条独立报告集，并另引入 8.1M 官方训练集（$46,654$ FIT + $15,612$ CAL）检验大规模监督迁移效应。
+  \item \textbf{DuReader 官方全集（\texttt{official8m}）}：完整收录官方 $8,096,668$ 篇网页段落，使用冻结留出测试集（$n=808$）进行评测。为严防在百万级测试集上调参，\textbf{8.1M 全集上的加权 RRF 与正下界 Min-Max 实验直接零样本复用从 \texttt{mini100k\_train}（$n=172$）选出的超参数} $(c=10, w_V=5.0, \alpha_{\text{dense}}=0.85)$。
+\end{itemize}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{三套中文评测基准语料的统计特征、长度分布与零泄漏超参划分协议。}
+  \label{tab:datasets}
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabularx}{\textwidth}{l r r r p{4.2cm} Y}
+    \toprule
+    \textbf{数据集标识} & \textbf{文档数 $N$} & \textbf{唯一词项数} & \textbf{平均长度} & \textbf{语体与文档特征} & \textbf{超参选择集 $\rightarrow$ 冻结评测集} \\
+    \midrule
+    \texttt{news20k} & $20,000$ & $980,803$ & $1,062.4$ & 权威新闻长文，富含专名与数字；70.9\% 文档超 512 BGE 词元 & \texttt{dev} ($n=50$) $\rightarrow$ \texttt{test} ($n=150$) \\
+    \addlinespace[2pt]
+    \texttt{mini100k} & $100,000$ & $1,231,998$ & $224.1$ & 真实搜索日志口语短问句与网页解答段落，语义改写频繁 & \texttt{train} ($n=172$) $\rightarrow$ \texttt{dev} ($n=1,020$)；二阶重排独立报告集 ($n=730$) \\
+    \addlinespace[2pt]
+    \texttt{official8m} & $8,096,668$ & $8,578,589$ & $224.6$ & 百万级开放域全量网页段落，高近似干扰与重尾词频并存 & 零样本直接迁移 \texttt{mini100k\_train} 超参 $\rightarrow$ \texttt{holdout} ($n=808$) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{评价指标体系、不完整池化去偏与统计检验}
+离线排序质量在统一候选截断深度 $K_{\text{eval}}=100$ 下采用四项标准信息检索指标（\texttt{evaluation/evaluate.py}）：以指数增益核计算的归一化折损累计增益 $\text{nDCG@10}$（主指标，$\text{DCG@}k = \sum_{i=1}^k \frac{2^{\text{rel}_i}-1}{\log_2(i+1)}$）、前十召回率 $\text{Recall@10}$、前十倒数排名均值 $\text{MRR@10}$ 以及前百平均精度均值 $\text{MAP@100}$。
+
+\paragraph{池化覆盖率审计与不完整标注稳健指标。}
+在自建池化标注集 \texttt{news20k} 上，若某一消融变体（如无长度归一化的 \texttt{TF-IDF} 或新加入的扩写模型）未参与最初构建标注池，其排入前十的未标注文档在标准 $\text{nDCG@10}$ 下会被默认视作 $\text{rel}=0$，可能低估非入池方法的真实质量\cite{buckley2004bpref, sakai2007condensed}。为此，我们对 \texttt{news20k} 全部方法额外计算三项方法论审计指标：（1）前十已标注比例 $\text{Judged@10}$；（2）Sakai 提出的\textbf{浓缩列表 $\text{nDCG}'@10$}（剔除未标注文档后在已标注子序列上计算 $\text{nDCG@10}$）\cite{sakai2007condensed}；（3）Buckley 与 Voorhees 提出的二元偏好指标 $\text{bpref}$\cite{buckley2004bpref}。所有主实验对比均执行固定随机种子（$\text{seed}=20261130$）、$B=10,000$ 次按查询配对重采样的 Bootstrap 检验，当双侧 $95\%$ 置信区间不跨越 $0$ 时判定差异统计显著（表中以 $^*$ 标示）。在线延迟测量则在已启用 \texttt{TCP\_NODELAY} 的真实常驻 HTTP 服务上采用\textbf{随机打乱顺序的同查询交错热态采样}（Interleaved Warm HTTP Benchmarking，预热 8 轮后对 64 条无显式语法查询逐条随机排列各被测模式依次请求），确保所有模式处于完全一致的操作系统页缓存与 CPU 热状态。
+
+% ====================================================================
+\section{实验结果与深度消融分析}
+\label{sec:results}
+
+\subsection{三规模端到端主实验与“领域优势反转”机理拆解}
+\label{sec:exp_main}
+
+表~\ref{tab:main_results} 汇总了三套规模语料下词法、稠密、默认混合、自适应路由以及两类零泄漏调优混合策略的完整检索质量与热态交错 HTTP 延迟；图~\ref{fig:multiscale} 直观展示了跨语料模态反转及两项核心归因审计。
+
+\begin{table}[!htbp]
+  \centering
+  \caption{三套规模基准语料上的四模式基线与零泄漏调优混合策略端到端对比。所有离线质量均在同一套精确检索原语（$\text{ef}=256, K_c=200$）下统一评测；融合超参严格在独立开发/训练集选定并零样本迁移至 8.1M；HTTP P50 为启用 \texttt{TCP\_NODELAY} 后的 64 查询同轮交错热态实测值。}
+  \label{tab:main_results}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{l l r r r r r r}
+    \toprule
+    \textbf{数据集 (查询数)} & \textbf{检索策略} & \textbf{nDCG@10} & \textbf{Recall@10} & \textbf{MRR@10} & \textbf{MAP@100} & \textbf{向量触发率} & \textbf{HTTP P50} \\
+    \midrule
+    \multirow{6}{*}{\shortstack[l]{\texttt{news20k\_test}\\($n=150$, 长文新闻)}}
+      & BM25 词法检索 ($k_1=1.2, b=0.75$) & $0.9168$ & $\mathbf{0.8897}$ & $0.9669$ & $0.8602$ & $0.0\%$ & $14.5\text{ ms}$ \\
+      & Dense 稠密向量检索 (BGE-small) & $0.7513$ & $0.7363$ & $0.8455$ & $0.6567$ & $100.0\%$ & $23.6\text{ ms}$ \\
+      & 等权 RRF 固定混合 ($c=60, 1\!:\!1$) & $0.8511$ & $0.8286$ & $0.9242$ & $0.7811$ & $100.0\%$ & $37.3\text{ ms}$ \\
+      & Adaptive 规则自适应路由 (\texttt{rules-v1}) & $0.9082^*$ & $0.8731$ & $0.9756$ & $0.8514$ & $21.3\%$ & $19.6\text{ ms}$ \\
+      & Dev 选定加权 RRF ($c=10, w_V=0.25$) & $0.9131^*$ & $0.8885$ & $0.9652$ & $0.8604$ & $100.0\%$ & $37.3\text{ ms}$ \\
+      & \textbf{Dev 选定正下界 Min-Max ($\alpha_{\text{dense}}=0.25$)} & $\mathbf{0.9284}^*$ & $0.8839$ & $\mathbf{0.9878}$ & $\mathbf{0.8792}$ & $100.0\%$ & $37.3\text{ ms}$ \\
+    \midrule
+    \multirow{6}{*}{\shortstack[l]{\texttt{mini100k\_dev}\\($n=1,020$, 网页问答)}}
+      & BM25 词法检索 ($k_1=1.2, b=0.75$) & $0.1340$ & $0.1571$ & $0.2173$ & $0.1318$ & $0.0\%$ & $3.8\text{ ms}$ \\
+      & Dense 稠密向量检索 (BGE-small) & $0.2648$ & $0.2912$ & $\mathbf{0.4098}$ & $0.2478$ & $99.9\%$ & $13.4\text{ ms}$ \\
+      & 等权 RRF 固定混合 ($c=60, 1\!:\!1$) & $0.2284$ & $0.2658$ & $0.3476$ & $0.2079$ & $100.0\%$ & $14.4\text{ ms}$ \\
+      & Adaptive 规则自适应路由 (\texttt{rules-v1}) & $0.2049$ & $0.2410$ & $0.3170$ & $0.1865$ & $73.3\%$ & $14.0\text{ ms}$ \\
+      & Train 选定加权 RRF ($c=10, w_V=5.0$) & $0.2660^*$ & $\mathbf{0.2947}$ & $0.4075$ & $0.2436$ & $100.0\%$ & $14.4\text{ ms}$ \\
+      & \textbf{Train 选定正下界 Min-Max ($\alpha_{\text{dense}}=0.85$)} & $\mathbf{0.2662}^*$ & $0.2925$ & $0.4082$ & $\mathbf{0.2479}$ & $100.0\%$ & $14.4\text{ ms}$ \\
+    \midrule
+    \multirow{6}{*}{\shortstack[l]{\texttt{official8m\_holdout}\\($n=808$, 810 万全集)}}
+      & BM25 词法检索 ($k_1=1.2, b=0.75$) & $0.1265$ & $0.1529$ & $0.1956$ & $0.0892$ & $0.0\%$ & $32.3\text{ ms}$ \\
+      & Dense 稠密向量检索 (BGE-small) & $0.2560$ & $0.2856$ & $\mathbf{0.3855}$ & $0.1947$ & $99.8\%$ & $16.5\text{ ms}$ \\
+      & 等权 RRF 固定混合 ($c=60, 1\!:\!1$) & $0.2097$ & $0.2448$ & $0.3211$ & $0.1587$ & $100.0\%$ & $47.8\text{ ms}$ \\
+      & Adaptive 规则自适应路由 (\texttt{rules-v1}) & $0.1876$ & $0.2175$ & $0.2909$ & $0.1408$ & $73.6\%$ & $45.4\text{ ms}$ \\
+      & 零样本迁移加权 RRF ($c=10, w_V=5.0$) & $0.2565^*$ & $\mathbf{0.2877}$ & $0.3833$ & $\mathbf{0.1951}$ & $100.0\%$ & $47.8\text{ ms}$ \\
+      & \textbf{零样本迁移正下界 Min-Max ($\alpha_{\text{dense}}=0.85$)} & $\mathbf{0.2566}^*$ & $0.2876$ & $0.3829$ & $0.1950$ & $100.0\%$ & $47.8\text{ ms}$ \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \vspace{2pt}
+  \begin{minipage}{\textwidth}\footnotesize\color{SlateGray}
+    注：$^*$ 表示相对同数据集“等权 RRF 固定混合”基线的 10,000 次配对 Bootstrap 95\% 置信区间不跨零（统计显著提升）。\texttt{mini100k} 与 \texttt{official8m} 中各有 1 条与 2 条查询自带布尔/引号符号，纯 \texttt{dense} 按契约跳过此类显式语法查询，故向量触发率为 $99.9\%$ 与 $99.8\%$。
+  \end{minipage}
+\end{table}
+
+\begin{figure}[t!]
+  \centering
+  \includegraphics[width=0.99\textwidth]{figs/fig2_multiscale_modes.pdf}
+  \caption{三规模检索质量对比与“领域优势反转”双因素机理验证。（a）新闻长文库以词法占优，而口语问答库（100k 与 8.1M）以稠密向量显著占优；（b）新闻库按源文档 BGE 词元数分层显示，超 512 词元长文截断使 BM25—Dense 差距扩大 $2.56\times$；（c）四粒度中文分词对比表明，Bigram 在新闻实体检索中大幅领先单字与子词，而在口语问答中四种词法切分均远低于稠密检索。}
+  \label{fig:multiscale}
+\end{figure}
+
+\paragraph{发现一：显著的跨领域模态优势反转及其双因素归因。}
+对比表~\ref{tab:main_results} 上下两部分可见鲜明反转：在 \texttt{news20k} 上，BM25 以 $\text{nDCG@10}=0.9168$ 大幅领先 Dense（$0.7513$，差距 $+0.1655$）；而在 \texttt{mini100k} 与 \texttt{official8m} 上，Dense 分别达到 $0.2648$ 与 $0.2560$，近似为 BM25（$0.1340$ 与 $0.1265$）的\textbf{两倍}。为避免停留在定性猜测，我们实施了两项定量归因审计：
+\begin{enumerate}[leftmargin=1.8em, itemsep=1pt, topsep=1pt]
+  \item \textbf{长文 512 词元截断分层效应}（图~\ref{fig:multiscale}b）：用 BGE 分词器逐篇编码 \texttt{news20k} 全库 $20,000$ 篇报道，发现词元中位数为 $1,028$、P90 达 $2,812$，共有 $14,184$ 篇（$70.92\%$）超出 512 词元窗口而被硬性截断。将 150 条测试查询按目标来源报道是否超过 512 词元分层：在未截断短报道子集（$\le 512$ 词元，$n=29$）上，Dense 取得 $0.8498$，与 BM25（$0.9231$）差距仅为 $0.0733$；而在截断长报道子集（$> 512$ 词元，$n=121$）上，BM25 稳居 $0.9152$，Dense 则骤降至 $0.7277$，两者差距猛增至 $\mathbf{0.1876}$（扩大 $2.56\times$）！这直接证实长文档尾部关键事实被 512 窗口截断是稠密模型在新闻库失分的首要原因。
+  \item \textbf{去种子文档稳健性与中文分词粒度权衡}（图~\ref{fig:multiscale}c）：考虑到 \texttt{news20k} 查询在构建时参考了种子报道信息，我们执行严格的去种子文档敏感性审计（从标注与排序结果中同时剔除种子报道，评估其余 $82$ 条仍含独立同事件正例报道的查询）：BM25（$0.3828$）依然大幅优于 Dense（$0.2642$），且 Adaptive（$0.3738$）仍显著超越等权 Hybrid（$0.3382$，$\Delta=+0.0356^*, 95\%\text{ CI }[+0.0046, +0.0695]$），排除了单篇字面复述伪影。进一步在 \texttt{news20k} 与 \texttt{mini100k} 上对比四种分词粒度（单字 Unigram、双字滑窗 Bigram、单字+双字 Uni+Bi、BGE WordPiece 子词）的 BM25 表现：在新闻库上，Bigram（$0.9168$）显著优于单字（$0.8341, \Delta=-0.0827^*$）与 WordPiece（$0.7910, \Delta=-0.1257^*$），并与词表膨胀一倍的 Uni+Bi（$0.9197$，不显著）持平；反之在口语问答库 \texttt{mini100k} 上，单字切分（$0.1709$）与 WordPiece（$0.1607$）因能部分召回跨词边界改写而优于纯 Bigram（$0.1340$，量化出零依赖 Bigram 在口语短句上的粒度代价约为 $0.0370$），但\textbf{全部四种纯词法分词均受制于语义鸿沟天花板（最高 $0.1709$ vs.\ Dense $0.2648$）}，证明问答领域的稠密优势本质源于跨表述语义泛化。
+\end{enumerate}
+
+\paragraph{发现二：等权混合的负迁移陷阱与零泄漏跨规模融合修复。}
+在全部三套数据集上，静态等权 RRF（$c=60, 1:1$）均显著低于该数据集的最优单路基线（新闻 20k 低 $-0.0657$，100k 低 $-0.0364$，8.1M 低 $-0.0463$）。其根源在于等权秩投票迫使高置信度主导分支向低信噪比次要分支让渡一半排名权重。一旦采用严格无泄漏的开发/训练集超参选择：
+\begin{itemize}[leftmargin=1.8em, itemsep=1pt, topsep=1pt]
+  \item 在 \texttt{news20k\_test} 上，由 50 条开发集选出的正下界 Min-Max 融合（$\alpha_{\text{dense}}=0.25$）取得 $\mathbf{0.9284}$ nDCG@10 与 $\mathbf{0.9878}$ MRR@10，较等权 RRF 暴涨 $+0.0773^*$（$95\%\text{ CI }[+0.0489, +0.1094]$），同时超越纯 BM25（$+0.0116$）与纯 Dense（$+0.1771^*$），原因在于式~\eqref{eq:minmax_norm} 保留了 BM25 断层高分并在词法并列时借助 $25\%$ 语义分打破平局。
+  \item 在 DuReader 体系上，仅用 \texttt{mini100k\_train}（$n=172$）选出 $(c=10, w_V=5.0, \alpha_{\text{dense}}=0.85)$，在 \texttt{mini100k\_dev}（$n=1,020$）上将混合质量从 $0.2284$ 拉升至 $\mathbf{0.2662}$（$+0.0378^*$）；\textbf{更关键的是，将该组超参零样本直接迁移至规模扩大 80 倍的 \texttt{official8m\_holdout}（$n=808$）后，加权 RRF 与正下界 Min-Max 分别达到 $0.2565$ 与 $0.2566$（较等权 RRF 提升 $+0.0469^*$，$95\%\text{ CI }[+0.0361, +0.0576]$）}，完全消除了百万级全集上的混合退化，Recall@10（$0.2877$）亦小幅超越纯稠密基线（$0.2856$）。
+\end{itemize}
+
+\subsection{词法打分机制、池化偏差核验与双路径查询扩写消融}
+\label{sec:exp_ablation}
+
+表~\ref{tab:ablations} 与图~\ref{fig:ablations} 给出了词法长度归一化、伪相关反馈与小语言模型受控扩写在三套语料上的完整消融及池化覆盖率审计结果。
+
+\begin{table}[!htbp]
+  \centering
+  \caption{词法打分分量解耦、不完整标注池浓缩指标核验及双路径查询扩写（IDF-RM3 与 \texttt{Qwen2.5-1.5B} SLM）三规模受控消融。$\Delta\text{nDCG@10}$ 均报告 10,000 次配对 Bootstrap 均值及 95\% 置信区间。}
+  \label{tab:ablations}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{l l r r r r l}
+    \toprule
+    \textbf{数据集} & \textbf{消融变体} & \textbf{nDCG@10} & \textbf{Recall@10} & \textbf{Judged@10} & \textbf{浓缩 nDCG$'$ / bpref} & \textbf{相对基线配对 $\Delta\text{nDCG@10}$ [95\% CI]} \\
+    \midrule
+    \multirow{8}{*}{\texttt{news20k}}
+      & BM25 默认基线 ($b=0.75$) & $0.9168$ & $0.8897$ & $1.0000$ & $0.9168$ / $0.8211$ & 词法参照基线 \\
+      & BM25 去除长度惩罚 ($b=0$) & $0.8189$ & $0.8366$ & $0.6260$ & $0.8806$ / $0.7568$ & $-0.0979^*$ $[-0.1294, -0.0691]$ vs.\ BM25 \\
+      & TF-IDF 次线性词频基线 & $0.7539$ & $0.8120$ & $0.5833$ & $0.8311$ / $0.6830$ & $-0.1629^*$ $[-0.2017, -0.1269]$ vs.\ BM25 \\
+      & BM25 + IDF-RM3 伪相关反馈 & $0.9131$ & $0.8935$ & $0.9933$ & $0.9133$ / $0.8141$ & $-0.0037$ $[-0.0141, +0.0051]$ vs.\ BM25 \\
+      & BM25 + 等权 SLM ($\lambda_{\text{slm}}=1.0$) & $0.9179$ & $0.8997$ & $0.9380$ & $0.9205$ / $0.8358$ & $+0.0012$ $[-0.0081, +0.0102]$ vs.\ BM25 \\
+      & \textbf{BM25 + 阻尼 SLM ($\lambda_{\text{slm}}=0.35$)} & $\mathbf{0.9262}$ & $\mathbf{0.9005}$ & $0.9967$ & $\mathbf{0.9262}$ / $\mathbf{0.8365}$ & $\mathbf{+0.0095}^*$ $[+0.0036, +0.0172]$ vs.\ BM25 \\
+      & Dense + SLM 语义扩写 & $0.7488$ & $0.7368$ & $0.9747$ & $0.7494$ / $0.5970$ & $-0.0024$ $[-0.0168, +0.0104]$ vs.\ Dense \\
+      & Adaptive + 双路阻尼 SLM (路由锚定) & $0.9139$ & $0.8791$ & $0.9933$ & $0.9150$ / $0.8253$ & $+0.0056$ $[-0.0009, +0.0143]$ vs.\ Adaptive \\
+    \midrule
+    \multirow{8}{*}{\texttt{mini100k}}
+      & BM25 默认基线 ($b=0.75$) & $0.1340$ & $0.1571$ & $0.0662^\dagger$ & --- & 词法参照基线 \\
+      & BM25 去除长度惩罚 ($b=0$) & $0.1481$ & $0.1756$ & $0.0765^\dagger$ & --- & $+0.0142^*$ $[+0.0065, +0.0216]$ vs.\ BM25 \\
+      & TF-IDF 次线性词频基线 & $0.1346$ & $0.1596$ & $0.0721^\dagger$ & --- & $+0.0006$ $[-0.0089, +0.0099]$ vs.\ BM25 \\
+      & BM25 + IDF-RM3 伪相关反馈 & $0.1382$ & $0.1667$ & $0.0709^\dagger$ & --- & $+0.0043^*$ $[+0.0002, +0.0084]$ vs.\ BM25 \\
+      & BM25 + 等权 SLM ($\lambda_{\text{slm}}=1.0$) & $0.1492$ & $0.1806$ & $0.0784^\dagger$ & --- & $+0.0152^*$ $[+0.0091, +0.0215]$ vs.\ BM25 \\
+      & BM25 + 阻尼 SLM ($\lambda_{\text{slm}}=0.35$) & $0.1386$ & $0.1629$ & $0.0694^\dagger$ & --- & $+0.0046^*$ $[+0.0013, +0.0082]$ vs.\ BM25 \\
+      & \textbf{Dense + SLM 语义扩写} & $\mathbf{0.2750}$ & $\mathbf{0.3088}$ & $0.1377^\dagger$ & --- & $\mathbf{+0.0102}^*$ $[+0.0019, +0.0187]$ vs.\ Dense \\
+      & Hybrid + 双路阻尼 SLM & $0.2347$ & $0.2756$ & $0.1217^\dagger$ & --- & $+0.0063^*$ $[+0.0005, +0.0124]$ vs.\ Hybrid \\
+    \midrule
+    \multirow{7}{*}{\texttt{official8m}}
+      & BM25 默认基线 ($b=0.75$) & $0.1265$ & $0.1529$ & $0.0708^\dagger$ & --- & 词法参照基线 \\
+      & BM25 去除长度惩罚 ($b=0$) & $0.1241$ & $0.1421$ & $0.0677^\dagger$ & --- & $-0.0024$ $[-0.0099, +0.0054]$ vs.\ BM25 \\
+      & TF-IDF 次线性词频基线 & $0.0918$ & $0.1056$ & $0.0516^\dagger$ & --- & $-0.0346^*$ $[-0.0444, -0.0252]$ vs.\ BM25 \\
+      & BM25 + IDF-RM3 伪相关反馈 & $0.1240$ & $0.1498$ & $0.0697^\dagger$ & --- & $-0.0025$ $[-0.0070, +0.0020]$ vs.\ BM25 \\
+      & BM25 + 等权 SLM ($\lambda_{\text{slm}}=1.0$) & $0.1167$ & $0.1398$ & $0.0658^\dagger$ & --- & $-0.0098^*$ $[-0.0156, -0.0041]$ vs.\ BM25 \\
+      & \textbf{BM25 + 阻尼 SLM ($\lambda_{\text{slm}}=0.35$)} & $0.1255$ & $\mathbf{0.1531}$ & $0.0710^\dagger$ & --- & $-0.0010$ (较等权 SLM $\mathbf{+0.0088}^*$) \\
+      & Dense + SLM 语义扩写 & $0.2468$ & $0.2754$ & $0.1277^\dagger$ & --- & $-0.0092^*$ $[-0.0183, -0.0001]$ vs.\ Dense \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \vspace{2pt}
+  \begin{minipage}{\textwidth}\footnotesize\color{SlateGray}
+    注：$\dagger$ 在仅发布正例稀疏 qrels 的 DuReader 基准上，该列表示前十正例命中密度（$\text{PositiveHit@10}$）；在发布完整正负判断池的 \texttt{news20k} 上则精确给出池覆盖率 $\text{Judged@10}$、Sakai 浓缩 $\text{nDCG}'@10$ 与 $\text{bpref}$。SLM 单查询实测 GPU 推理 P50 为 $94.8\text{--}122.0\text{ ms}$（命中写穿缓存时线上热态 HTTP P50 仅增加 $0.3\text{--}2.7\text{ ms}$）。
+  \end{minipage}
+\end{table}
+
+\begin{figure}[t!]
+  \centering
+  \includegraphics[width=0.99\textwidth]{figs/fig3_ablations_fusion.pdf}
+  \caption{词法打分与受控扩写消融效应量（左）及加权 RRF / 正下界 Min-Max 融合连续权重曲线（右）。星号标出由独立开发/训练集选定的工作点，在三套测试基准上均准确落于曲线峰值邻域。}
+  \label{fig:ablations}
+\end{figure}
+
+\paragraph{（1）解耦长度惩罚与不完整池化效应，解释为何 TF-IDF 在三套语料上表现迥异。}
+表~\ref{tab:ablations} 完美解开了此前单一对比无法解释的现象：在长短悬殊的 \texttt{news20k} 上，关闭长度归一化（$\text{BM25}(b=0)$）使 $\text{nDCG@10}$ 从 $0.9168$ 跌至 $0.8189$（贡献了 $-0.0979^*$ 跌幅），进一步取消词频上界饱和（\texttt{TF-IDF}）再跌 $-0.0650^*$ 至 $0.7539$（同时因偏爱数万字超长汇编稿件，\texttt{TF-IDF} 读取高亮耗时升至 $323.8\text{ ms}$）。更重要的是，审计显示 \texttt{TF-IDF} 在 \texttt{news20k} 的 $\text{Judged@10}$ 仅为 $0.5833$（存在 $41.7\%$ 未入池文档）；但在剔除未标注文档偏差的浓缩 $\text{nDCG}'@10$ 与 $\text{bpref}$ 上，依然严格满足 $\text{BM25 }(0.9168/0.8211) > \text{BM25}(b=0)\ (0.8806/0.7568) > \text{TF-IDF }(0.8311/0.6830)$，证明结论不受池化覆盖率扭曲。反观段落长度均匀偏短的 \texttt{mini100k}（二维网格最优为 $k_1=0.6, b=0.0$ 的 $0.1591$），完整解答段落往往比残缺网页摘要略长，默认 $b=0.75$ 轻微过度惩罚了详尽解答，使 $\text{BM25}(b=0)$ 反高出 $+0.0142^*$，这恰与次线性词频劣势（\texttt{TF-IDF} 较 $\text{BM25}(b=0)$ 低 $-0.0136^*$）相互抵消，造成 \texttt{TF-IDF} 与默认 BM25 表面持平（$0.1346$ vs.\ $0.1340$）；一旦扩展至重尾噪声剧增的 8.1M 全集，无词频饱和的 \texttt{TF-IDF} 立即显著落后 BM25 达 $-0.0346^*$。
+
+\paragraph{（2）IDF-RM3 与阻尼 SLM 的跨规模互补性及漂移边界。}
+重构后的 IDF-RM3 在 \texttt{mini100k} 上实现 $+0.0043^*$ 的统计显著正增益（Recall@10 从 $0.1571$ 升至 $0.1667$），并在 \texttt{news20k} 与 \texttt{official8m} 上彻底消除了旧版无 IDF 扩写的灾难性退化。对于 \texttt{Qwen2.5-1.5B} 语义扩写，实验揭示了\textbf{词法阻尼}与\textbf{候选库近似干扰密度}两条清晰规律：
+\begin{itemize}[leftmargin=1.8em, itemsep=1pt, topsep=1pt]
+  \item 在词法侧，若将 SLM 生成词与原查询词等权对待（$\lambda_{\text{slm}}=1.0$），在 \texttt{news20k} 无显著增益（$+0.0012$），在 \texttt{official8m} 更因百万级网页中局部命中生成泛化词（如将“徐州旅行社哪家好”扩出“江苏旅行社”）而显著下跌 $-0.0098^*$；施加 $\lambda_{\text{slm}}=0.35$ 阻尼后，不仅在 \texttt{news20k} 取得 $\mathbf{+0.0095}^*$ 显著提升（$\text{nDCG@10}=0.9262$，Recall@10 突破 $0.9005$，池覆盖率维持 $99.67\%$），还在 \texttt{mini100k} 取得 $+0.0046^*$ 并在 \texttt{official8m} 较等权扩写显著挽回 $+0.0088^*$。
+  \item 在稠密侧，\texttt{Dense + SLM} 在 10 万规模问答库 \texttt{mini100k} 上实现 $\mathbf{+0.0102}^*$ 显著飞跃（$\text{nDCG@10}$ 达 $0.2750$，Recall@10 从 $0.2912$ 跃升至 $0.3088$，例如将“国家法定节假日共多少天”扩写补充“春节 国庆节 元旦”，直接弥合概括问法与法条细则间的语义距离）；然而当底库膨胀 80 倍至 8.1M 全集时，同一零样本扩写使 \texttt{Dense + SLM} 轻微回落 $-0.0092^*$（$0.2468$ vs.\ $0.2560$）。误差抽样表明，810 万段落中密集存在与扩写上下位概念高度相似但偏离原问题具体实体约束的“语义近邻干扰项（Hard Semantic Distractors）”，提示百万级全集上的生成式扩写需进一步结合实体保持约束或置信门控。
+  \item 在自适应路由中，对比“按原始查询计算路由特征”（\texttt{adaptive\_slm\_both}）与“按扩写后查询计算路由特征”（\texttt{adaptive\_slm\_router\_drifted}）：在 \texttt{mini100k} 上后者因扩写词虚增词表覆盖率而少触发向量检索，导致 $\text{nDCG@10}$ 从 $0.2107$ 跌回 $0.2061$，验证了路由特征锚定原查询设计的必要性。
+\end{itemize}
+
+\subsection{两阶段自适应路由实验：在线规则门控与离线交叉编码器预算分配}
+\label{sec:exp_router}
+
+图~\ref{fig:routing_ce}a 展示了在线 \texttt{RuleRouter} 在扫描 $(\tau_{\text{cov}}, \tau_{\text{gap}})$ 阈值时的向量触发率—质量权衡轨迹。在 \texttt{news20k} 上，默认 \texttt{rules-v1}（$0.70, 0.10$）仅对 $21.3\%$（$32/150$）的高歧义/低覆盖查询调用向量检索，即使配合默认等权 RRF 亦取得 $0.9082$（显著优于 $100\%$ 向量调用的等权 Hybrid $+0.0572^*$，MRR@10 升至 $0.9756$，热态 HTTP P50 从 $37.3\text{ ms}$ 压降至 $19.6\text{ ms}$）；若配合开发集选定的正下界 Min-Max 融合，在 $21.3\%\text{--}42.7\%$ 向量调用区间即可达到 $0.9266\text{--}0.9295$，逼近逐查询事后全知上界（Oracle $0.9371$）。在语义主导的 DuReader 100k 与 8.1M 上，同一组无监督阈值无需重调即可自适应感知口语短问句的低词法分差，自动将向量触发率提升至 $73.3\%$ 与 $73.6\%$；配合迁移 Min-Max 融合分别取得 $0.2333$ 与 $0.2240$，为算力受限环境提供了平滑可调的质量—成本旋钮。
+
+\begin{figure}[t!]
+  \centering
+  \includegraphics[width=0.99\textwidth]{figs/fig4_routing_and_ce.pdf}
+  \caption{两阶段算力受限路由实证结果。（a）一阶在线 \texttt{RuleRouter} 在三套语料上的向量调用率与 $\text{nDCG@10}$ 权衡曲线；（b）二阶交叉编码器（\texttt{bge-reranker-base}）在 DuReader 100k 独立报告集（$n=730$，统一预算 $21,676$ 对）上的同配额方法对比。}
+  \label{fig:routing_ce}
+\end{figure}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{二阶交叉编码器（\texttt{bge-reranker-base}）在 DuReader 100k 独立报告集（$n=730$）上的同预算重排路由对比。除固定 CE-33 全预算锚点外，其余所有分配策略严格执行 $627 \times \text{CE-28} + 103 \times \text{CE-40} = 21,676$ 对推理（节省 $10.02\%$ 算力）。}
+  \label{tab:ce_router}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{l l r r r r l}
+    \toprule
+    \textbf{路由决策模型} & \textbf{决策可见信息边界} & \textbf{100k 训练} & \textbf{8.1M 训练} & \textbf{8.1M Recall@10} & \textbf{8.1M MRR@10} & \textbf{8.1M 组对比本文 $\Delta$ [95\% CI]} \\
+    \midrule
+    同配额随机升级基线 & 无特征随机分配 103 名额 & $0.4242$ & $0.4242$ & --- & --- & 参考下界 ($21,676$ pairs) \\
+    7 维基础门控 ExtraTrees & 4 项门控特征 + 3 项字长统计 & $0.4260$ & $0.4223$ & $0.4389$ & $0.5940$ & $+0.0149^*$ $[+0.0079, +0.0227]$ \\
+    96 维前置特征 ExtraTrees & 完整 96 维 Query/BM25 特征 & $0.4276$ & $0.4242$ & $0.4430$ & $0.5953$ & $+0.0130^*$ $[+0.0052, +0.0211]$ \\
+    26 维含 CE-28 后验探针$^\ddagger$ & 额外窥探首轮 CE-28 分数与重合率 & $\mathbf{0.4325}$ & $0.4270$ & $0.4463$ & $0.5987$ & $+0.0103^*$ $[+0.0021, +0.0187]$ \\
+    \textbf{本文净收益分解与边界换位} & \textbf{96 维前置特征 + 首轮候选冻结语义} & $0.4305$ & $\mathbf{0.4372}$ & $\mathbf{0.4594}$ & $\mathbf{0.6076}$ & \textbf{同配额最优} ($\text{MAP@100}=0.3694$) \\
+    \midrule
+    固定深度 CE-33 锚点 & 全部 730 条统一执行深度 33 重排 & \multicolumn{2}{c}{$0.4512$ ($24,090$ pairs)} & $0.4784$ & $0.6181$ & 本文差值 $-0.0140$ $[-0.0234, -0.0045]$ \\
+    同配额事后全知 Oracle & 事后读取真实 $Q_{40}-Q_{28}$ 分配名额 & \multicolumn{2}{c}{$0.4689$ ($21,676$ pairs)} & --- & --- & 固定 103 名额理论上限 \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \vspace{2pt}
+  \begin{minipage}{\textwidth}\footnotesize\color{SlateGray}
+    注：$^\ddagger$ 26 维后验探针须先完成前 28 篇文档的交叉编码器打分后才能决策是否追加 12 篇，超出了“首次 CE 推理前选定深度”的严格前置限制，仅作特权信息参考。表中置信区间为 5,000 次按查询配对 Bootstrap（按 725 个查询组聚类的 Bootstrap 显著性结论完全一致）。
+  \end{minipage}
+\end{table}
+
+表~\ref{tab:ce_router} 与图~\ref{fig:routing_ce}b 汇报了 Tier-2 二阶交叉编码器重排预算实验结果。首先，对比一阶混合（$0.2662$）与二阶重排（$0.4372\text{--}0.4512$），交叉编码器通过查询—文档逐词交互注意力将 $\text{nDCG@10}$ 提升了超过 $+0.17$，凸显两阶段精排的巨大价值。其次，在完全相同的 $21,676$ 对预算下：
+\begin{itemize}[leftmargin=1.8em, itemsep=1pt, topsep=1pt]
+  \item 当训练样本扩展至 8.1M 语料（$46,654$ FIT）时，直接回归查询净差的 ExtraTrees 模型即使获益于全部 96 维前置特征（$0.4242$）甚至额外窥探 CE-28 后验分数分布（$0.4270$），提升依然停滞（几近随机分配期望 $0.4242$）；而\textbf{本文提出的软教师蒸馏 + $8\times 4$ 成对学生 + 文档级涨跌分解路由跃升至 $0.4372$}，在严格配对检验下显著超越 96 维同输入基线 $\mathbf{+0.0130^*}$（$95\%\text{ CI }[+0.0052, +0.0211]$），亦显著超越拥有后验特权信息的 26 维探针 $+0.0103^*$！事后核验表明，边界修正层在分界线 $\pm 25$ 名内执行了 9 对查询名额置换，换入查询真实净收益总和为 $+1.0861$，换出查询仅为 $+0.4894$，净赚 $+0.5967$ 总增益。
+  \item \textbf{诚实披露小样本与质量下界局限}：当仅使用 100k 开发集（$347$ 条 FIT）从头训练时，受限于基础树最小叶节点约束（256），查询初分退化为常数，模型仅靠边界局部修正取得 $0.4305$，与基线差异不显著，说明细粒度文档级涨跌分解依赖充足的成对监督样本。同时，尽管 8.1M 训练路由节省了 $10.02\%$ 算力，其相对全预算固定深度 CE-33（$0.4512$）仍存在 $-0.0140$ 的质量折损（因 CE-28 基础池相对 CE-33 先丢失第 $29\text{--}33$ 位潜在正例，而前置特征与真实增益间的留出相关系数 $r=0.1062$ 尚不足以完全弥补其余 627 条未升级查询的基底差）。因此在要求零质量妥协（容忍下界 $\ge -0.005$）的场景中，固定深度 CE-33 仍应作为保守默认锚点。
+\end{itemize}
+
+\subsection{810 万级在线检索性能优化实证与热态 HNSW 帕累托分析}
+\label{sec:exp_perf}
+
+图~\ref{fig:perf_8m} 与表~\ref{tab:perf_8m} 展示了 8.1M 全集在线服务的分层延迟优化证据及修正后的热态 HNSW 扫描曲线：
+\begin{enumerate}[leftmargin=1.8em, itemsep=1pt, topsep=1pt]
+  \item \textbf{BM25 数量级加速与严格零误差核验}（图~\ref{fig:perf_8m}a）：在 16 条诊断子集上，服务端 P50 从原始 Python 标量循环的 $775.0\text{ ms}$ 经 NumPy 稀疏并集降至 $221.0\text{ ms}$，叠加密集块缓存与 Numba JIT 解码降至 $65.5\text{ ms}$，再引入大并集全文 \texttt{bincount} 门限进一步降至 $58.5\text{ ms}$（P95 从 $3462.8\text{ ms}$ 压至 $369.0\text{ ms}$）。在标准 64 条同组串行对照（\texttt{official8m-final-parity64.json}）上，服务端 P50 从 $685.0\text{ ms}$ 降至 $\mathbf{43.0\text{ ms}}$（\textbf{加速 $15.93\times$}，P95 加速 $14.13\times$），且 64 条查询的 Top-10 文档 ID 序列与六位小数分数差值恒为 $0.000000$。配合本次 \texttt{TCP\_NODELAY} 修复后，64 条无语法查询的完整客户端交错 HTTP P50 实测仅 $\mathbf{32.34\text{ ms}}$。
+  \item \textbf{消除冷页缓存伪影后的单调热态 HNSW 帕累托前沿}（图~\ref{fig:perf_8m}b，表~\ref{tab:perf_8m}）：早期脚本仅用首条查询预热，导致首个测点 $\text{ef}=32$ 承担 33 个磁盘 HNSW 分段的冷页加载而出现“$\text{ef}=32$ 反而慢于 $\text{ef}=256$”的反常假象。修复全查询集预热后（\texttt{official8m-hnsw-grid-warm64.json}），热态向量检索延迟呈现清晰物理单调性：在 $K_c=50$ 下，$\text{ef}=32 \rightarrow 64 \rightarrow 128 \rightarrow 256$ 的向量阶段 P50 依次为 $3.57 \rightarrow 4.54 \rightarrow 6.20 \rightarrow 9.63\text{ ms}$；在生产候选池 $K_c=200$ 下，$\text{ef}=64$ 的向量检索 P50 仅 $\mathbf{5.96\text{ ms}}$（加 BGE 编码 P50 $4.10\text{ ms}$ 后完整 HTTP P50 约 $15.0\text{--}16.5\text{ ms}$），相对 $\text{ef}=256$ 参照集的 Top-10 平均重合率高达 $\mathbf{97.81\%}$（$56/64$ 条查询前十完全同序），构成交互延迟与召回精度的最优帕累托甜点。
+  \item \textbf{多客户端并发吞吐调优}（图~\ref{fig:perf_8m}c）：将 Qdrant 搜索工作线程与 Torch CPU 编码线程同步从默认 2 线程扩充至 8 线程后，两路并发完整 HTTP P50 从 $225.5\text{ ms}$ 骤降至 $\mathbf{23.5\text{ ms}}$（降低 $9.60\times$），四路并发从 $416.5\text{ ms}$ 降至 $\mathbf{48.5\text{ ms}}$（降低 $8.59\times$），其中 Qdrant 向量阶段在 1/2/4 路并发下稳定维持在 $7.9\text{--}9.3\text{ ms}$，有力支撑了公网四模式并排对比的高并发瞬时负载。
+\end{enumerate}
+
+\begin{figure}[t!]
+  \centering
+  \includegraphics[width=0.99\textwidth]{figs/fig5_8m_performance.pdf}
+  \caption{810 万级语料在线检索性能优化全链路实证。（a）BM25 向量化与解码缓存加速阶梯；（b）64 查询全预热后的 Qdrant On-Disk HNSW 搜索束帕累托曲线；（c）两路与四路并发下的 Qdrant/Torch 双端线程扩展阶段分解。}
+  \label{fig:perf_8m}
+\end{figure}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{8.1M 官方语料上 64 条全预热查询的 Qdrant HNSW 搜索束（$\text{ef}$）与候选池规模（$K_c$）实测帕累托表（参照真值为 $\text{ef}=256, K_c=200$，BGE CPU 查询编码 P50 为 $4.10\text{ ms}$）。}
+  \label{tab:perf_8m}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{l r r r r r r r r}
+    \toprule
+    \textbf{HNSW 配置} & \multicolumn{4}{c}{\textbf{候选池 $K_c = 50$}} & \multicolumn{4}{c}{\textbf{候选池 $K_c = 200$（线上生产配置）}} \\
+    \cmidrule(lr){2-5} \cmidrule(lr){6-9}
+    \textbf{搜索束 $\text{ef}$} & \textbf{向量均值} & \textbf{向量 P50} & \textbf{向量 P95} & \textbf{Top-10 重合率} & \textbf{向量均值} & \textbf{向量 P50} & \textbf{向量 P95} & \textbf{前十完全同序} \\
+    \midrule
+    $\text{ef} = 32$  & $3.54\text{ ms}$ & $3.57\text{ ms}$ & $3.95\text{ ms}$ & $94.22\%$ & $8.52\text{ ms}$ & $6.65\text{ ms}$ & $18.28\text{ ms}$ & $48 / 64$ ($75.0\%$) \\
+    $\text{ef} = 64$（线上默认） & $4.59\text{ ms}$ & $4.54\text{ ms}$ & $5.44\text{ ms}$ & $97.81\%$ & $6.23\text{ ms}$ & $\mathbf{5.96\text{ ms}}$ & $\mathbf{7.91\text{ ms}}$ & $\mathbf{56 / 64}$ ($\mathbf{87.5\%}$) \\
+    $\text{ef} = 128$ & $6.24\text{ ms}$ & $6.20\text{ ms}$ & $7.50\text{ ms}$ & $99.69\%$ & $8.30\text{ ms}$ & $8.14\text{ ms}$ & $10.02\text{ ms}$ & $62 / 64$ ($96.9\%$) \\
+    $\text{ef} = 256$（离线评测） & $9.70\text{ ms}$ & $9.63\text{ ms}$ & $11.88\text{ ms}$ & $100.00\%$ & $12.76\text{ ms}$ & $11.42\text{ ms}$ & $13.92\text{ ms}$ & $64 / 64$ ($100.0\%$) \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+% ====================================================================
+\section{典型案例剖析、局限性讨论与复现指南}
+\label{sec:discussion}
+
+\subsection{真实检索与路由决策案例剖析}
+为直观说明各模块在实际中文查询上的协同机理，我们从三套数据集的真实评测记录中提取三组代表性案例：
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt, topsep=2pt]
+  \item \textbf{长文截断与正下界 Min-Max 修复案例（\texttt{news20k}）}：查询“\textit{秦山核电如何在发电的同时生产医用同位素？}”，目标正例是一篇逾 1,800 词元的深度科技报道，前 512 词元集中介绍电站历史沿革，而“钴-60 / 碳-14 医用同位素靶件辐照”核心细节位于正文后半段。纯 Dense 因编码截断将泛泛谈及核电站的短讯排在前列（目标文落至第 9 位），等权 RRF 被拖累至第 3 位；而正下界 Min-Max（$\alpha_{\text{dense}}=0.25$）凭借 BM25 对“秦山核电 + 同位素”二元组的断层高分（$\tilde{s}_L = 1.000$）稳居第 1 位，同时前端 KWIC 窗口自动跳过导语直接定位至正文第 860 字处的同位素生产段落高亮展示。
+  \item \textbf{SLM 世界知识弥合词汇鸿沟案例（\texttt{mini100k}）}：查询“\textit{国家法定节假日共多少天}”，用户查询未出现任何具体节日名称，而目标权威解答正文枚举“元旦 1 天、春节 3 天、清明节 1 天、劳动节 1 天、国庆节 3 天……”却未原样包含“共多少天”四字连写，导致首轮 BM25 仅命中大量无关问答标题。启用 \texttt{Qwen2.5-1.5B} 后，守护进程确定性输出扩写词“\texttt{春节 国庆节 元旦}”，直接桥接上位概念与具体法条实例，使目标解答跃居榜首并以青蓝色标注扩写词命中证据。
+  \item \textbf{二阶重排边界换位决策案例（DuReader 留出面板）}：在分界线两侧相邻的查询 A（初始第 2,419 名，原判 CE-28）与查询 B（初始第 2,417 名，原判 CE-40）初始基准净收益几乎相同（$0.03473$ vs.\ $0.03475$）。分解层识别出查询 A 第 23 位挑战者落入混合池第 29--40 位的概率达 $0.6445$、入榜获益事件概率达 $0.8383$，8 篇挑战者合计预期上行收益 $\widehat{G}=0.0268$；而查询 B 的挑战者预期收益仅 $0.0069$（远低于同分均值基准 $0.0274$），故修正分将查询 A（$S=0.0323$）换入 CE-40、将查询 B（$S=0.0174$）换回 CE-28，体现了显式拆解上下行分量相比黑盒单值回归的可解释优势。
+\end{itemize}
+
+\subsection{方法论局限性与未来改进方向}
+秉持科学严谨原则，本文总结当前系统存在的四方面真实边界与改进空间：（1）\textbf{长文档稠密表征粒度}：当前在线向量库采用单文档单向量编码，虽通过自适应路由与词法高权重融合在长文新闻上规避了 512 截断短板，但根治长文语义召回仍需引入滑动窗口段落级切分（Passage Chunking + MaxP 聚合）或长上下文编码器；（2）\textbf{百万级底库上的生成式扩写门控}：零样本 SLM 在 8.1M 全集上对已足够清晰的具体查询偶发泛化过度，后续可结合首轮置信信号实现“按需触发扩写（Selective Query Expansion）”；（3）\textbf{分词粒度折中}：零依赖字符 Bigram 兼顾了新闻专名精度与紧凑索引体积，但在口语短句上较单字/子词损失约 $0.037$ nDCG@10，未来可在查询侧对低覆盖二元组引入单字级联回退；（4）\textbf{二阶路由的在线流式化与前置信号瓶颈}：当前净收益分解路由面向固定批次配额设计，且仅靠首轮词法与静态语义预测交叉编码器细粒度交互增益仍有上限，工程生产中可探索极轻量微型交叉探针（Tiny Cross-Encoder Probe）提供高信噪比前置信号。
+
+\subsection{全量实验与在线系统复现索引}
+本报告所有图表与结论均由仓库内固化脚本一键生成并存有可核查 JSON 收据：（1）三规模零泄漏主实验、SLM/RM3 消融与热态 HTTP 延迟：\path{scripts/run_rigorous_ablations.py} $\rightarrow$ \path{docs/experiments/ablations-summary.json} 与 \path{docs/experiments/methodology-audits.json}；（2）SLM 确定性扩写缓存与 GPU 延迟统计：\path{scripts/precompute_slm_expansions.py} $\rightarrow$ \path{docs/experiments/slm-generation-stats.json}；（3）8.1M 热态 HNSW 网格与并发压测：\path{scripts/benchmark_vector.py} 与 \path{scripts/benchmark_http.py} $\rightarrow$ \path{docs/experiments/official8m-hnsw-grid-warm64.json}；（4）二阶交叉编码器预算分解：\path{evaluation/ce_factor_model.py} $\rightarrow$ \path{docs/rfc0005-factor-router/metrics.json}；（5）论文矢量插图生成：\path{scripts/generate_paper_figures.py} $\rightarrow$ \path{paper/figs/*.pdf}。全仓契约与功能正确性由 \path{tests/}（254 项后端与契约测试）、\path{evaluation/}（167 项评测与路由测试）及 \path{tests/test_web.cjs}（31 项前端交互测试）共同守护。
+
+% ====================================================================
+\section{结论}
+\label{sec:conclusion}
+
+本文完成了一套从底层紧凑二进制倒排索引、双路径受控查询扩写、自适应双模态融合与路由到两阶段预算分配研究的完整中文搜索引擎，并在三套跨越 2 万至 810 万规模的语料上完成了严格零泄漏实证与公网开放部署。实验不仅定量阐明了长文截断与分词粒度驱动的“跨领域模态优势反转”，以正下界 Min-Max 融合与阻尼 SLM 扩写显著刷新了多尺度检索基线，还在单机环境下实现了 810 万文档 $15.93\times$ 零误差 BM25 加速与 $15.0\text{ ms}$ 热态语义检索，达成了算法科学性、工程完备性与交互可用性的有机统一。
+
+% -------------------- Bibliography --------------------
+\small
+\bibliographystyle{unsrt}
+\bibliography{refs}
+
+\end{document}

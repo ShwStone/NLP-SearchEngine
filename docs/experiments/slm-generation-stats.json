@@ -1,0 +1,174 @@
+{
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "dtype": "float16",
+  "decoding": {
+    "do_sample": false,
+    "max_new_tokens": 28
+  },
+  "system_prompt": "你是一个严谨的中文搜索引擎查询扩写助手。给定用户检索查询，请仅输出 3 到 5 个最相关的中文同义词、上下位概念或核心实体检索词，词与词之间用单个空格分隔。严禁输出标点符号、编号、解释说明或重复原查询整句。",
+  "post_filter": "keep first line, strip punctuation, keep 2..14-char unique tokens != query, max 5 tokens",
+  "total_cached_unique_queries": 2206,
+  "splits": {
+    "news20k_dev": {
+      "n_queries": 50,
+      "n_explicit_skipped": 0,
+      "n_nonempty_expanded": 50,
+      "n_empty_filtered": 0,
+      "single_query_latency_ms": null,
+      "examples": [
+        {
+          "query": "姜超超制作的皮造花为什么会呈现透光的视觉效果？",
+          "expansion": "姜超超制作的皮造花为什么透光"
+        },
+        {
+          "query": "抚州采茶戏如何培养青年演员并抢救散落的老剧本和曲谱？",
+          "expansion": "抚州采茶戏 培养 青年演员 救护 散落的老剧本"
+        },
+        {
+          "query": "中国非遗馆的“可以观”演艺活动怎样用四季主题串联非遗项目？",
+          "expansion": "非遗 演艺 活动"
+        },
+        {
+          "query": "2025年春节，法国葡萄酒和水果制品企业采取了哪些面向中国市场的促销做法？",
+          "expansion": "法国葡萄酒 酿酒 巴黎红酒 法国红酒 法国葡萄酒公司"
+        },
+        {
+          "query": "为什么节日期间的送礼和吃喝问题会成为党员干部作风建设的切入口？",
+          "expansion": "节日礼品"
+        }
+      ]
+    },
+    "news20k_test": {
+      "n_queries": 150,
+      "n_explicit_skipped": 0,
+      "n_nonempty_expanded": 145,
+      "n_empty_filtered": 5,
+      "single_query_latency_ms": {
+        "n_measured": 150,
+        "mean_ms": 156.31,
+        "p50_ms": 121.96,
+        "p95_ms": 376.35
+      },
+      "examples": [
+        {
+          "query": "2026年中国国际矿业大会为什么要增设矿业权交易平台？",
+          "expansion": "矿业权交易平台 矿业权交易 矿业权转让"
+        },
+        {
+          "query": "秦山核电如何在发电的同时生产医用同位素？",
+          "expansion": "核能发电 核反应堆 核燃料"
+        },
+        {
+          "query": "玉树供电公司如何兼顾输电线路运行和鸟类保护？",
+          "expansion": "电力公司 鸟类保护 输电线路"
+        },
+        {
+          "query": "珠江医院使用AI辅助阅片后，肺结节筛查的效率和漏诊情况有什么变化？",
+          "expansion": "肺结节筛查 AI辅助阅片 效率 漏诊情况"
+        },
+        {
+          "query": "2024年六部门明确的预制菜范围，是否包括中央厨房制作的菜肴？",
+          "expansion": "预制菜 中央厨房 菜肴"
+        }
+      ]
+    },
+    "mini100k_train": {
+      "n_queries": 172,
+      "n_explicit_skipped": 0,
+      "n_nonempty_expanded": 167,
+      "n_empty_filtered": 5,
+      "single_query_latency_ms": null,
+      "examples": [
+        {
+          "query": "艾滋病潜伏期能治吗",
+          "expansion": "艾滋病潜伏期能治疗吗"
+        },
+        {
+          "query": "cad设计签名怎么弄上去的",
+          "expansion": "CAD"
+        },
+        {
+          "query": "怎么把cad文件变小",
+          "expansion": "CAD 压缩 缩小"
+        },
+        {
+          "query": "辅酶q10的服用方法",
+          "expansion": "服用方法"
+        },
+        {
+          "query": "神秘博士clara是谁",
+          "expansion": "神秘博士 clara 是谁"
+        }
+      ]
+    },
+    "mini100k_dev": {
+      "n_queries": 1020,
+      "n_explicit_skipped": 1,
+      "n_nonempty_expanded": 989,
+      "n_empty_filtered": 30,
+      "single_query_latency_ms": {
+        "n_measured": 200,
+        "mean_ms": 104.07,
+        "p50_ms": 94.79,
+        "p95_ms": 255.63
+      },
+      "examples": [
+        {
+          "query": "国家法定节假日共多少天",
+          "expansion": "春节 国庆节 元旦"
+        },
+        {
+          "query": "如何查看好友申请",
+          "expansion": "查看申请"
+        },
+        {
+          "query": "功和功率的区别",
+          "expansion": "功率"
+        },
+        {
+          "query": "覆铜面板是什么",
+          "expansion": "覆膜板 铜箔板 铜基板"
+        },
+        {
+          "query": "怎么屏蔽qq新闻弹窗",
+          "expansion": "QQ新闻 屏蔽 广告"
+        }
+      ]
+    },
+    "official8m_holdout": {
+      "n_queries": 808,
+      "n_explicit_skipped": 2,
+      "n_nonempty_expanded": 766,
+      "n_empty_filtered": 40,
+      "single_query_latency_ms": {
+        "n_measured": 200,
+        "mean_ms": 126.9,
+        "p50_ms": 109.14,
+        "p95_ms": 315.22
+      },
+      "examples": [
+        {
+          "query": "哪个网站有湖南卫视直播",
+          "expansion": "湖南卫视 网站 直播"
+        },
+        {
+          "query": "徐州旅行社哪家好",
+          "expansion": "江苏旅行社 江苏旅游公司 江苏旅行社哪家好"
+        },
+        {
+          "query": "为什么要平衡摩擦力",
+          "expansion": "摩擦力"
+        },
+        {
+          "query": "淘宝的验证码看不清楚",
+          "expansion": "淘宝验证码"
+        },
+        {
+          "query": "长虹电视机连接电脑",
+          "expansion": "长虹电视机 电脑 连接"
+        }
+      ]
+    }
+  }
+}

@@ -165,15 +165,27 @@ class RetrievalConfig:
     min_vocab_coverage: float = 0.7
     min_relative_gap: float = 0.1
     policy_version: str = "rules-v1"
+    fusion: str = "rrf"        # "rrf" | "minmax"
+    dense_weight: float = 1.0  # rrf 下为语义路权重 w_V (w_B=1)；minmax 下为 alpha_dense in [0,1]
 
     def __post_init__(self):
         if type(self.candidate_k) is not int or self.candidate_k < 1:
             raise ValueError("candidate_k 必须是正整数")
-        if not math.isfinite(self.rrf_c) or self.rrf_c <= 0:
+        if type(self.rrf_c) is bool or not math.isfinite(self.rrf_c) or self.rrf_c <= 0:
             raise ValueError("rrf_c 必须为有限正数")
         for value in (self.min_vocab_coverage, self.min_relative_gap):
-            if not math.isfinite(value) or not 0 <= value <= 1:
+            if type(value) is bool or not math.isfinite(value) or not 0 <= value <= 1:
                 raise ValueError("路由阈值必须在 [0, 1]")
+        if self.fusion not in ("rrf", "minmax"):
+            raise ValueError("fusion 只能是 ('rrf', 'minmax')")
+        if (type(self.dense_weight) is bool
+                or not isinstance(self.dense_weight, (int, float))
+                or not math.isfinite(self.dense_weight)):
+            raise ValueError("dense_weight 必须为有限数值")
+        if self.fusion == "minmax" and not 0.0 <= float(self.dense_weight) <= 1.0:
+            raise ValueError("minmax 融合下 dense_weight (alpha_dense) 必须在 [0, 1]")
+        if self.fusion == "rrf" and not 0.0 <= float(self.dense_weight) <= 20.0:
+            raise ValueError("rrf 融合下 dense_weight 必须在 [0, 20]")
 
 
 def corpus_fingerprint(reader: DocumentSource) -> str:

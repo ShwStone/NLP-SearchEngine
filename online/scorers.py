@@ -170,14 +170,72 @@ def _numpy_bm25_topk(reader, terms: list, limit: int,
     return _rank_docids(docids, scores, limit, np)
 
 
+def _numpy_tfidf_topk(reader, terms: list, limit: int,
+                       term_weights: dict[str, float] | None = None):
+    """Exact sparse-union vectorized TF-IDF matching the scalar implementation."""
+    frequency_arrays = getattr(reader, "frequency_arrays", None)
+    if not callable(frequency_arrays) or limit < 1 or reader.n_docs <= 0:
+        return None
+    weights = term_weights or {}
+    blocks = []
+    total_postings = 0
+    for term in terms:
+        weight = float(weights.get(term, 1.0))
+        if not math.isfinite(weight):
+            return None
+        df = reader.df(term)
+        if df == 0:
+            continue
+        arrays = frequency_arrays(term)
+        if arrays is None:
+            return None
+        blocks.append((term, df, arrays, weight))
+        total_postings += df
+    if not blocks or total_postings < NUMPY_MIN_POSTINGS * len(blocks):
+        return None
+    try:
+        import numpy as np
+    except ImportError:
+        return None
+    n = reader.n_docs
+    docid_parts, score_parts = [], []
+    for term, df, arrays, weight in blocks:
+        docids = np.frombuffer(arrays[0], dtype=np.uint32)
+        frequencies = np.frombuffer(arrays[1], dtype=np.uint32)
+        idf = math.log(n / df)
+        tf_part = (weight * (1.0 + np.log(frequencies.astype(np.float64)))) * idf
+        docid_parts.append(docids)
+        score_parts.append(tf_part)
+    if len(docid_parts) == 1:
+        docids, scores = docid_parts[0], score_parts[0]
+    else:
+        concatenated = np.concatenate(docid_parts)
+        values = np.concatenate(score_parts)
+        if total_postings >= max(DENSE_MIN_POSTINGS, n // DENSE_POSTINGS_PER_DOC):
+            dense_scores = np.bincount(concatenated, weights=values, minlength=n)
+            matched = np.zeros(n, dtype=np.bool_)
+            matched[concatenated] = True
+            docids = np.flatnonzero(matched)
+            scores = dense_scores[docids]
+        else:
+            docids, inverse = np.unique(concatenated, return_inverse=True)
+            scores = np.bincount(inverse, weights=values, minlength=len(docids))
+    return _rank_docids(docids, scores, limit, np)
+
+
 def topk(scorer: str, reader: IndexReader, terms: list, limit: int, *,
          match_all: bool = False, candidate_docs: set[int] | None = None,
          term_weights: dict[str, float] | None = None, selector=nsmallest):
     """Return bounded deterministic ranking, using an optional exact fast path."""
-    if scorer == "bm25" and not match_all and candidate_docs is None:
-        ranked = _numpy_bm25_topk(reader, terms, limit, term_weights)
-        if ranked is not None:
-            return ranked
+    if not match_all and candidate_docs is None:
+        if scorer == "bm25":
+            ranked = _numpy_bm25_topk(reader, terms, limit, term_weights)
+            if ranked is not None:
+                return ranked
+        elif scorer == "tfidf":
+            ranked = _numpy_tfidf_topk(reader, terms, limit, term_weights)
+            if ranked is not None:
+                return ranked
     scores = SCORERS[scorer](reader, terms, match_all=match_all,
                              candidate_docs=candidate_docs, term_weights=term_weights)
     return selector(limit, scores.items(), key=lambda row: (-row[1], row[0]))

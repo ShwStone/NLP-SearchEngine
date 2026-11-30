@@ -48,7 +48,11 @@ def main(argv=None):
     for ef, candidates in variants:
         vectors[(ef, candidates)] = QdrantVectorIndex(manifest, args.url, hnsw_ef=ef)
     measurements = []
-    # Warm each variant with the first query, then preserve the same query order.
+    # Warm OS page cache across all query neighborhoods on the reference beam
+    # before timing individual ef variants, preventing the first variant from
+    # absorbing cold on-disk HNSW segment page faults.
+    for embedding in embeddings:
+        vectors[reference].search(embedding, args.reference_candidates)
     for variant in variants:
         ef, candidates = variant
         vectors[variant].search(embeddings[0], candidates)

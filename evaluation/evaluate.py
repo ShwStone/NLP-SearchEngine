@@ -592,7 +592,7 @@ def evaluate_http(endpoint: str, queries: Iterable[QueryRecord], qrels: Mapping[
         raise EvaluationError("timeout 必须是正数")
     if (mode not in ("lexical", "dense", "hybrid", "adaptive")
             or scorer not in ("bm25", "tfidf") or expander not in ("none", "rm3", "slm")
-            or mode != "lexical" and (scorer != "bm25" or expander != "none")):
+            or (mode != "lexical" and (scorer != "bm25" or expander == "rm3"))):
         raise EvaluationError("HTTP 请求 mode/scorer/expander 参数无效")
     records = list(queries)
     if not records:

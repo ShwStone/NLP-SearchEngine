@@ -1,0 +1,18 @@
+[Unit]
+Description=NLP Search Engine SLM Query Expansion Daemon (Qwen2.5-1.5B-Instruct)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Workspace/NLP-SearchEngine
+ExecStart=/path/to/cuda-python -m online.slm_server \
+  --host 127.0.0.1 \
+  --port 18190 \
+  --cache %h/Workspace/NLP-search-site-runtime/artifacts/slm/qwen2.5-1.5b-cache.jsonl \
+  --model-path /path/to/Qwen2.5-1.5B-Instruct \
+  --device cuda:0
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -12,7 +12,10 @@ import http.client
 import json
 import math
 from pathlib import Path
+import socket
 import sys
+import threading
+import time
 from urllib.parse import urlsplit
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -163,10 +166,52 @@ def _request(upstream: str, method: str, path: str, body: bytes | None,
 
 def make_handler(config: GatewayConfig, *, state: dict | None = None):
     serving_state = state if state is not None else {"host": config.host, "port": config.port}
-    instance_error = b'{"error":"dataset upstream unavailable","code":"dataset_unavailable"}'
+    instance_error = (
+        '{"error":"检索数据源后端暂不可用（dataset upstream unavailable）",'
+        '"code":"dataset_unavailable"}'
+    ).encode("utf-8")
+    health_cache_lock = threading.Lock()
+    health_cache: dict = {"expires_at": 0.0, "payload": None}
+
+    def _probe_upstreams() -> dict:
+        now = time.monotonic()
+        with health_cache_lock:
+            if health_cache["payload"] is not None and now < health_cache["expires_at"]:
+                return health_cache["payload"]
+        upstreams: dict[str, dict] = {}
+        all_ok = True
+        for ds_id, ds in config.datasets.items():
+            try:
+                status, raw, _, _ = _request(ds.upstream, "GET", "/health", None, None, 0.8)
+                info = json.loads(raw.decode("utf-8")) if status == 200 else {}
+                ok = status == 200 and info.get("status") == "ok"
+                upstreams[ds_id] = {"ok": ok, "n_docs": ds.n_docs}
+                if not ok:
+                    all_ok = False
+            except Exception:
+                upstreams[ds_id] = {"ok": False, "n_docs": ds.n_docs}
+                all_ok = False
+        result = {
+            "status": "ok" if all_ok else "degraded",
+            "default_dataset": config.default_dataset,
+            "datasets": list(config.datasets),
+            "upstreams": upstreams,
+        }
+        with health_cache_lock:
+            health_cache["payload"] = result
+            health_cache["expires_at"] = time.monotonic() + 2.0
+        return result
 
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
         timeout = 15.0
+
+        def setup(self):
+            super().setup()
+            try:
+                self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except (AttributeError, OSError):
+                pass
 
         def log_message(self, fmt, *args):
             pass
@@ -216,8 +261,7 @@ def make_handler(config: GatewayConfig, *, state: dict | None = None):
                                  "datasets": [row.public() for row in config.datasets.values()]})
                 return
             if path == "/gateway/health":
-                self._json(200, {"status": "ok", "default_dataset": config.default_dataset,
-                                 "datasets": list(config.datasets)})
+                self._json(200, _probe_upstreams())
                 return
             if path == "/health":
                 self._proxy(config.datasets[config.default_dataset], "GET", "/health")

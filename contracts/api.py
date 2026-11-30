@@ -11,12 +11,14 @@
 """
 
 from dataclasses import asdict, dataclass, field
+import math
 
 API_VERSION = "2.0"
 SEARCH_INSTANCE_HEADER = "X-Search-Instance"
 MODES = ("lexical", "dense", "hybrid", "adaptive")
 SCORERS = ("bm25", "tfidf")
 EXPANDERS = ("none", "rm3", "slm")
+FUSIONS = ("rrf", "minmax")
 
 
 class ApiError(ValueError):
@@ -33,6 +35,9 @@ class SearchRequest:
     run_tag: str = ""
 
     mode: str = "lexical"     # 默认保留无向量依赖的原调用方式
+    fusion: str | None = None
+    rrf_c: float | None = None
+    dense_weight: float | None = None
 
     def __post_init__(self):
         if not isinstance(self.query, str) or not self.query.strip():
@@ -49,8 +54,33 @@ class SearchRequest:
             raise ApiError(f"mode 只能是 {MODES}")
         if not isinstance(self.run_tag, str):
             raise ApiError("run_tag 必须是字符串")
-        if self.mode != "lexical" and (self.scorer != "bm25" or self.expander != "none"):
-            raise ApiError("非 lexical 模式仅支持 scorer=bm25、expander=none")
+        if self.mode != "lexical":
+            if self.scorer != "bm25":
+                raise ApiError("非 lexical 模式仅支持 scorer=bm25")
+            if self.expander == "rm3":
+                raise ApiError("非 lexical 模式不支持 expander=rm3（仅支持 none 或 slm）")
+        if self.fusion is not None:
+            if self.fusion not in FUSIONS:
+                raise ApiError(f"fusion 只能是 {FUSIONS}")
+            if self.mode in ("lexical", "dense"):
+                raise ApiError("lexical/dense 模式不支持融合参数 fusion")
+        if self.rrf_c is not None:
+            if (type(self.rrf_c) is bool or not isinstance(self.rrf_c, (int, float))
+                    or not math.isfinite(self.rrf_c) or not 0 < float(self.rrf_c) <= 1000.0):
+                raise ApiError("rrf_c 必须是 (0, 1000] 的有限正数")
+            if self.mode in ("lexical", "dense"):
+                raise ApiError("lexical/dense 模式不支持 rrf_c")
+        if self.dense_weight is not None:
+            if (type(self.dense_weight) is bool or not isinstance(self.dense_weight, (int, float))
+                    or not math.isfinite(self.dense_weight)):
+                raise ApiError("dense_weight 必须是有限数值")
+            if self.mode in ("lexical", "dense"):
+                raise ApiError("lexical/dense 模式不支持 dense_weight")
+            eff_fusion = self.fusion or "rrf"
+            if eff_fusion == "minmax" and not 0.0 <= float(self.dense_weight) <= 1.0:
+                raise ApiError("minmax 融合下 dense_weight 必须在 [0, 1]")
+            if eff_fusion == "rrf" and not 0.0 <= float(self.dense_weight) <= 20.0:
+                raise ApiError("rrf 融合下 dense_weight 必须在 [0, 20]")
 
     @staticmethod
     def from_dict(d: dict) -> "SearchRequest":
@@ -80,9 +110,11 @@ class ResultItem:
     title: str
     snippet: str
     highlights: list = field(default_factory=list)
+    snippet_start: int = 0
+    internal_id: int | None = None
 
     def to_dict(self) -> dict:
-        return {
+        payload = {
             "doc_id": self.doc_id,
             "rank": self.rank,
             "score": round(self.score, 6),
@@ -90,6 +122,11 @@ class ResultItem:
             "snippet": self.snippet,
             "highlights": [h.to_dict() for h in self.highlights],
         }
+        if self.snippet_start:
+            payload["snippet_start"] = int(self.snippet_start)
+        if self.internal_id is not None:
+            payload["internal_id"] = int(self.internal_id)
+        return payload
 
 
 @dataclass(frozen=True)
@@ -103,6 +140,17 @@ class RoutingInfo:
     score_kind: str
     candidate_k: int
     policy_version: str
+    features: dict | None = None
+    fusion: dict | None = None
+    total_hits: int | None = None
+    has_more: bool | None = None
+
+    def to_dict(self) -> dict:
+        data = asdict(self)
+        for optional_key in ("features", "fusion", "total_hits", "has_more"):
+            if data.get(optional_key) is None:
+                data.pop(optional_key, None)
+        return data
 
 
 @dataclass(frozen=True)
@@ -115,9 +163,11 @@ class SearchResponse:
     timings_ms: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
+        routing_dict = (self.routing.to_dict() if hasattr(self.routing, "to_dict")
+                        else asdict(self.routing))
         return {
             "api_version": API_VERSION,
-            "routing": asdict(self.routing),
+            "routing": routing_dict,
             "timings_ms": self.timings_ms,
             "took_ms": self.took_ms,
             "parsed": self.parsed,
@@ -133,7 +183,7 @@ REQUEST_JSON_SCHEMA = {
     "additionalProperties": False,
     "allOf": [{
         "if": {"required": ["mode"], "properties": {"mode": {"enum": ["dense", "hybrid", "adaptive"]}}},
-        "then": {"properties": {"scorer": {"const": "bm25"}, "expander": {"const": "none"}}},
+        "then": {"properties": {"scorer": {"const": "bm25"}, "expander": {"enum": ["none", "slm"]}}},
     }],
     "properties": {
         "query": {"type": "string", "minLength": 1, "pattern": "\\S"},
@@ -143,6 +193,9 @@ REQUEST_JSON_SCHEMA = {
         "expander": {"enum": list(EXPANDERS), "default": "none"},
         "run_tag": {"type": "string", "default": ""},
         "mode": {"enum": list(MODES), "default": "lexical"},
+        "fusion": {"enum": list(FUSIONS)},
+        "rrf_c": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000},
+        "dense_weight": {"type": "number", "minimum": 0, "maximum": 20},
     },
 }
 
@@ -161,9 +214,13 @@ RESPONSE_JSON_SCHEMA = {
                 "vector_used": {"type": "boolean"},
                 "vector_attempted": {"type": "boolean"},
                 "fallback": {"type": "boolean"},
-                "score_kind": {"enum": ["bm25", "tfidf", "cosine", "rrf"]},
+                "score_kind": {"enum": ["bm25", "tfidf", "cosine", "rrf", "minmax"]},
                 "candidate_k": {"type": "integer", "minimum": 1},
                 "policy_version": {"type": "string"},
+                "features": {"type": "object"},
+                "fusion": {"type": "object"},
+                "total_hits": {"type": "integer", "minimum": 0},
+                "has_more": {"type": "boolean"},
             },
         },
         "timings_ms": {
@@ -198,6 +255,8 @@ RESPONSE_JSON_SCHEMA = {
                     "score": {"type": "number"},
                     "title": {"type": "string"},
                     "snippet": {"type": "string"},
+                    "snippet_start": {"type": "integer", "minimum": 0},
+                    "internal_id": {"type": "integer", "minimum": 0},
                     "highlights": {
                         "type": "array",
                         "items": {

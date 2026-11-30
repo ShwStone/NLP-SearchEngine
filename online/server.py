@@ -17,6 +17,7 @@
 import argparse
 import json
 import mimetypes
+import socket
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,7 +32,7 @@ from offline.disk_index import DiskIndex
 
 from .engine import SearchEngine
 from .embeddings import SentenceTransformerEncoder
-from .expanders import ExpanderNotReady
+from .expanders import ExpanderNotReady, SLMExpander
 from .observability import SearchLogger
 from .parser import QuerySyntaxError
 from .router import load_router
@@ -139,7 +140,15 @@ def make_handler(engine: SearchEngine, static_root: Path | None = None, *,
     policy_version = (policy.get("policy_version") if isinstance(policy, dict) else None)
 
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
         timeout = read_timeout
+
+        def setup(self):
+            super().setup()
+            try:
+                self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except (AttributeError, OSError):
+                pass
 
         def _send(self, code: int, payload: dict) -> float:
             started = time.perf_counter()
@@ -242,7 +251,16 @@ def make_handler(engine: SearchEngine, static_root: Path | None = None, *,
                     return
                 params = parse_qs(split.query, keep_blank_values=False)
                 query = (params.get("q") or [""])[0][:512]
-                doc = engine.get_document(raw_id, query=query)
+                expander = (params.get("expander") or ["none"])[0]
+                if expander not in ("none", "rm3", "slm"):
+                    expander = "none"
+                internal_id = None
+                raw_internal = (params.get("i") or [None])[0]
+                if raw_internal is not None and raw_internal.isascii() and raw_internal.isdigit():
+                    internal_id = int(raw_internal)
+                doc = engine.get_document(
+                    raw_id, query=query, internal_id=internal_id, expander=expander
+                )
                 if doc is None:
                     self._send(404, {"error": "document not found"})
                     return
@@ -566,7 +584,20 @@ def main(argv=None):
         expected_dataset = None
         lexical_cache_bytes = settings["lexical_cache_bytes"]
 
-    retrieval_config = RetrievalConfig(candidate_k=candidate_k, rrf_c=rrf_c)
+    retrieval_config = (config.retrieval_config() if config is not None
+                        else RetrievalConfig(candidate_k=candidate_k, rrf_c=rrf_c))
+    slm_expander = None
+    if config is not None and config.slm is not None:
+        try:
+            slm_expander = SLMExpander(
+                cache_path=config.slm.cache_path,
+                endpoint=config.slm.endpoint,
+                timeout_s=config.slm.timeout_s,
+                term_weight=config.slm.term_weight,
+                max_terms=config.slm.max_terms,
+            )
+        except Exception as error:
+            ap.error(f"SLM 扩写器初始化失败: {error}")
     encoder = vectors = None
     vector_record = None
     embedding_record = None
@@ -626,7 +657,8 @@ def main(argv=None):
     except Exception as error:
         ap.error(f"路由策略加载失败: {error}")
     try:
-        engine = SearchEngine(reader, encoder, vectors, retrieval_config, router)
+        engine_kwargs = {"slm_expander": slm_expander} if slm_expander is not None else {}
+        engine = SearchEngine(reader, encoder, vectors, retrieval_config, router, **engine_kwargs)
     except Exception as error:
         ap.error(f"检索引擎初始化失败: {error}")
 

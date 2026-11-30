@@ -517,3 +517,91 @@ test("openDocument fetches full text for clicked result and renders reader drawe
   context.closeDocumentDrawer();
   assert.equal(nodes["#doc-drawer"].hidden, true);
 });
+
+test("KWIC snippet_start shifts highlight offsets and prepends lead ellipsis", () => {
+  const item = {
+    doc_id: "crawl-001029",
+    title: "中国矿业开启新图景",
+    snippet: "增设矿业权交易平台以消除信息壁垒。",
+    snippet_start: 2340,
+    highlights: [{ start: 2342, end: 2349, kind: "original" }, { start: 2352, end: 2356, kind: "expanded" }],
+  };
+  const derived = context.deriveResultTitle(item);
+  const html = context.renderCardSnippet(item, derived);
+  assert.match(html, /^<span class="snippet-ellipsis">…<\/span>/);
+  assert.match(html, /<mark class="original">矿业权交易平台<\/mark>/);
+  assert.match(html, /<mark class="expanded">信息壁垒<\/mark>/);
+});
+
+test("deriveResultTitle preserves numbered multi-point answers", () => {
+  const numbered = context.deriveResultTitle({
+    doc_id: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4",
+    title: "",
+    snippet: "1． 以顾客满意为中心。 2． 从全局出发推进管理。",
+  });
+  assert.match(numbered.text, /^1．/);
+});
+
+test("fallback=true renders warning class rather than green positive class", () => {
+  context.renderRouting(
+    { requested_mode: "adaptive", executed_mode: "lexical", reason: "vector_unavailable", vector_used: false, fallback: true },
+    { type: "terms", terms: ["心梗"], explicit_constraints: false },
+  );
+  assert.match(nodes["#routing"].innerHTML, /fact-value warning/);
+  assert.doesNotMatch(nodes["#routing"].innerHTML, /fact-value positive">是/);
+});
+
+test("SLM expander and fusion presets serialize into hybrid and compare payloads", async () => {
+  nodes["#query"].value = "覆铜面板是什么";
+  nodes["#mode"].value = "hybrid";
+  nodes["#expander"].value = "slm";
+  const payload = context.buildSearchPayload("覆铜面板是什么", "hybrid", 10, 0);
+  assert.equal(payload.expander, "slm");
+
+  const compareBodies = [];
+  context.fetch = async (url, options) => {
+    const reqBody = JSON.parse(options.body);
+    compareBodies.push(reqBody);
+    const docs = reqBody.mode === "dense"
+      ? [{ rank: 1, doc_id: "sem-only", title: "铜覆板科普", score: 0.82, snippet: "印刷电路板基材", highlights: [] }]
+      : [{ rank: 1, doc_id: "lex-only", title: "覆铜面板词条", score: 12.4, snippet: "覆铜面板定义", highlights: [] }];
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        api_version: "2.0", took_ms: 8, parsed: {}, expanded: [{ term: "铜箔板", w: 0.35, src: "slm" }],
+        results: docs,
+        routing: { executed_mode: reqBody.mode === "adaptive" ? "lexical" : reqBody.mode, reason: "lexical_sufficient", score_kind: reqBody.mode === "dense" ? "cosine" : "bm25" },
+        timings_ms: { lexical: 3 },
+      }),
+    };
+  };
+  await context.compareAllModes();
+  assert.equal(compareBodies.length, 4);
+  assert.ok(compareBodies.every((b) => b.expander === "slm"));
+  // Even though lexical and adaptive both returned lex-only, paradigm deduplication still marks lex-only as 词法独有!
+  assert.match(nodes["#compare-panel"].innerHTML, /词法独有/);
+  assert.match(nodes["#compare-panel"].innerHTML, /语义独有/);
+  nodes["#expander"].value = "none";
+  context.clearCompare();
+});
+
+test("sanitizeFollowupQuery removes boolean operators and unbalanced delimiters", () => {
+  const cleaned = context.sanitizeFollowupQuery('为什么"预制菜" (中央厨房 AND 餐饮…');
+  assert.doesNotMatch(cleaned, /["()]/);
+  assert.doesNotMatch(cleaned, /\bAND\b/i);
+  assert.match(cleaned, /预制菜/);
+});
+
+test("checkGateway reflects degraded and offline upstream states", async () => {
+  context.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      status: "degraded",
+      upstreams: { news20k: { ok: true }, mini100k: { ok: true }, official8m: { ok: false } },
+    }),
+  });
+  await context.checkGateway();
+  assert.match(nodes["#service-state"].className, /degraded/);
+  assert.match(nodes["#service-state"].innerHTML, /2\/3/);
+});

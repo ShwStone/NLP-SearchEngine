@@ -18,10 +18,10 @@
     {
       "id": "mini100k",
       "label": "100k 协作子集",
-      "description": "DuReader 固定 100,000 篇子集，提供完整 BM25 词法检索",
+      "description": "DuReader 固定 100,000 篇子集，Compact BM25 与 BGE HNSW 双索引",
       "upstream": "http://127.0.0.1:18181",
-      "modes": ["lexical"],
-      "examples": ["QQ群名片怎么设置", "电脑主板怎么进入 BIOS", "淘宝的验证码看不清楚"],
+      "modes": ["lexical", "adaptive", "hybrid", "dense"],
+      "examples": ["QQ群名片怎么设置", "电脑主板怎么进入 BIOS", "国家法定节假日共多少天"],
       "n_docs": 100000
     },
     {

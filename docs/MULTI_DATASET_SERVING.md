@@ -10,7 +10,7 @@
 | `mini100k` | DuReader 固定子集 | 100,000 | lexical、dense、hybrid、adaptive | 18181 |
 | `official8m` | DuReader 官方 passage | 8,096,668 | lexical、dense、hybrid、adaptive | 18086 |
 
-三套数据源均已配置 Compact 词法索引与固定 BGE-small-zh-v1.5 Qdrant HNSW 向量索引，支持完整四模式检索、BM25/TF-IDF 切换、RM3 伪相关反馈扩展及浏览器四模式并行对比。本机检索进程与 SSH 反向隧道均由 `systemd --user` 托管。
+三套数据源均已配置 Compact 词法索引、固定 BGE-small-zh-v1.5 Qdrant HNSW 向量索引、12 字节二分查找全文侧车（`docid_map`）与共享 `Qwen2.5-1.5B-Instruct` 查询扩写守护服务（`online.slm_server:18190`），支持完整四模式检索、BM25/TF-IDF 切换、IDF-RM3 / SLM 扩写、加权 RRF / 正下界 Min-Max 融合、浏览器四模式并行对比及毫秒级全文精读抽屉。本机 Qdrant、SLM、检索进程、网关与 SSH 反向隧道均由 `systemd --user` 托管。
 
 ## 请求链路
 
@@ -30,6 +30,7 @@ Browser
 GET  /datasets
 GET  /datasets/{id}/info
 POST /datasets/{id}/search
+GET  /datasets/{id}/doc/{doc_id}?q=...&i=...&expander=...
 GET  /gateway/health
 ```
 

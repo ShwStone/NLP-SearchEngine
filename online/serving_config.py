@@ -29,13 +29,17 @@ DEFAULT_LEXICAL_CACHE_BYTES = 64 * 1024 * 1024
 
 _TOP_LEVEL_KEYS = frozenset({
     "schema_version", "dataset", "index", "vector", "embedding",
-    "retrieval", "serve", "policy",
+    "retrieval", "serve", "policy", "slm",
 })
 _VECTOR_KEYS = frozenset({"url", "manifest", "hnsw_ef", "timeout_s"})
 _EMBEDDING_KEYS = frozenset({"model_path", "device"})
-_RETRIEVAL_KEYS = frozenset({"candidate_k", "rrf_c", "lexical_cache_bytes"})
+_RETRIEVAL_KEYS = frozenset({
+    "candidate_k", "rrf_c", "lexical_cache_bytes",
+    "min_vocab_coverage", "min_relative_gap", "fusion", "dense_weight",
+})
 _SERVE_KEYS = frozenset({"host", "port", "max_body_bytes", "request_timeout_s"})
 _POLICY_KEYS = frozenset({"factory"})
+_SLM_KEYS = frozenset({"endpoint", "cache_path", "timeout_s", "term_weight", "max_terms"})
 
 
 class ServingConfigError(ValueError):
@@ -61,6 +65,19 @@ class RetrievalSettings:
     candidate_k: int = DEFAULT_CANDIDATE_K
     rrf_c: float = DEFAULT_RRF_C
     lexical_cache_bytes: int | None = None
+    min_vocab_coverage: float = 0.7
+    min_relative_gap: float = 0.1
+    fusion: str = "rrf"
+    dense_weight: float = 1.0
+
+
+@dataclass(frozen=True)
+class SLMSettings:
+    endpoint: str | None = None
+    cache_path: Path | None = None
+    timeout_s: float = 4.0
+    term_weight: float = 0.35
+    max_terms: int = 12
 
 
 @dataclass(frozen=True)
@@ -81,10 +98,17 @@ class ServingConfig:
     retrieval: RetrievalSettings
     serve: ServeSettings
     policy_factory: str
+    slm: SLMSettings | None = None
 
     def retrieval_config(self) -> RetrievalConfig:
-        return RetrievalConfig(candidate_k=self.retrieval.candidate_k,
-                               rrf_c=self.retrieval.rrf_c)
+        return RetrievalConfig(
+            candidate_k=self.retrieval.candidate_k,
+            rrf_c=self.retrieval.rrf_c,
+            min_vocab_coverage=self.retrieval.min_vocab_coverage,
+            min_relative_gap=self.retrieval.min_relative_gap,
+            fusion=self.retrieval.fusion,
+            dense_weight=self.retrieval.dense_weight,
+        )
 
     def serving_info(self) -> dict:
         """The frozen ``retrieval.serving`` block for ``/index/info``."""
@@ -167,6 +191,15 @@ def _positive_number(value, label: str) -> float:
     return number
 
 
+def _nonnegative_number(value, label: str, maximum: float | None = None) -> float:
+    if type(value) is bool or not isinstance(value, (int, float)):
+        raise ServingConfigError(f"{label} 必须是有限非负数")
+    number = float(value)
+    if not math.isfinite(number) or number < 0 or (maximum is not None and number > maximum):
+        raise ServingConfigError(f"{label} 超出允许范围")
+    return number
+
+
 def _resolve_path(base: Path, value, label: str) -> Path:
     if not isinstance(value, str) or not value.strip():
         raise ServingConfigError(f"{label} 必须是非空路径字符串")
@@ -244,6 +277,11 @@ def load_serving_config(path) -> ServingConfig:
     if "retrieval" in value:
         block = _object(value["retrieval"], "retrieval")
         _reject_unknown(block, _RETRIEVAL_KEYS, "retrieval")
+        fusion = _text(block["fusion"], "retrieval.fusion") if "fusion" in block else "rrf"
+        if fusion not in ("rrf", "minmax"):
+            raise ServingConfigError("retrieval.fusion 只能是 rrf 或 minmax")
+        default_dw = 0.5 if (fusion == "minmax" and "dense_weight" not in block) else 1.0
+        max_dw = 1.0 if fusion == "minmax" else 20.0
         retrieval = RetrievalSettings(
             candidate_k=(_integer(block["candidate_k"], "retrieval.candidate_k", 1)
                          if "candidate_k" in block else DEFAULT_CANDIDATE_K),
@@ -252,9 +290,48 @@ def load_serving_config(path) -> ServingConfig:
             lexical_cache_bytes=(_integer(block["lexical_cache_bytes"],
                                           "retrieval.lexical_cache_bytes", 0)
                                  if "lexical_cache_bytes" in block else None),
+            min_vocab_coverage=(_nonnegative_number(block["min_vocab_coverage"],
+                                                    "retrieval.min_vocab_coverage", 1.0)
+                                if "min_vocab_coverage" in block else 0.7),
+            min_relative_gap=(_nonnegative_number(block["min_relative_gap"],
+                                                  "retrieval.min_relative_gap", 1.0)
+                              if "min_relative_gap" in block else 0.1),
+            fusion=fusion,
+            dense_weight=(_nonnegative_number(block["dense_weight"],
+                                              "retrieval.dense_weight", max_dw)
+                          if "dense_weight" in block else default_dw),
         )
     # Reuse the frozen retrieval contract for its range checks as well.
-    RetrievalConfig(candidate_k=retrieval.candidate_k, rrf_c=retrieval.rrf_c)
+    retrieval_cfg = RetrievalConfig(
+        candidate_k=retrieval.candidate_k,
+        rrf_c=retrieval.rrf_c,
+        min_vocab_coverage=retrieval.min_vocab_coverage,
+        min_relative_gap=retrieval.min_relative_gap,
+        fusion=retrieval.fusion,
+        dense_weight=retrieval.dense_weight,
+    )
+    _ = retrieval_cfg
+
+    slm = None
+    if "slm" in value:
+        block = _object(value["slm"], "slm")
+        _reject_unknown(block, _SLM_KEYS, "slm")
+        endpoint = (validate_vector_url(block["endpoint"], "slm.endpoint")
+                    if "endpoint" in block else None)
+        cache_path = (_resolve_path(base, block["cache_path"], "slm.cache_path")
+                      if "cache_path" in block else None)
+        if endpoint is None and cache_path is None:
+            raise ServingConfigError("slm 块必须至少包含 endpoint 或 cache_path")
+        slm = SLMSettings(
+            endpoint=endpoint,
+            cache_path=cache_path,
+            timeout_s=(_positive_number(block["timeout_s"], "slm.timeout_s")
+                       if "timeout_s" in block else 4.0),
+            term_weight=(_positive_number(block["term_weight"], "slm.term_weight")
+                         if "term_weight" in block else 0.35),
+            max_terms=(_integer(block["max_terms"], "slm.max_terms", 1, 32)
+                       if "max_terms" in block else 12),
+        )
 
     serve = ServeSettings()
     if "serve" in value:
@@ -288,4 +365,5 @@ def load_serving_config(path) -> ServingConfig:
         retrieval=retrieval,
         serve=serve,
         policy_factory=policy_factory,
+        slm=slm,
     )

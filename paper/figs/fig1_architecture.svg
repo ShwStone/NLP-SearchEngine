@@ -1,152 +1,542 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="510" viewBox="0 0 1120 510">
-  <defs>
-    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,1 L9,5 L0,9 z" fill="#475569"/>
-    </marker>
-    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,1 L9,5 L0,9 z" fill="#1d4ed8"/>
-    </marker>
-    <marker id="arrTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,1 L9,5 L0,9 z" fill="#0d9488"/>
-    </marker>
-    <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,1 L9,5 L0,9 z" fill="#d97706"/>
-    </marker>
-    <filter id="sh" x="-4%" y="-6%" width="108%" height="116%">
-      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.06"/>
-    </filter>
-  </defs>
-
-  <!-- Background -->
-  <rect x="0" y="0" width="1120" height="510" fill="#ffffff"/>
-
-  <!-- Band 1: Offline Dual-Index Pipeline -->
-  <rect x="14" y="14" width="1092" height="158" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
-  <rect x="26" y="24" width="198" height="24" rx="6" fill="#dbeafe"/>
-  <text x="125" y="40" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" font-weight="bold" fill="#1e40af" text-anchor="middle">离线层：双索引构建与校验 (offline/)</text>
-
-  <!-- Offline Boxes -->
-  <g font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" text-anchor="middle" filter="url(#sh)">
-    <rect x="30" y="60" width="190" height="94" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
-    <text x="125" y="84" font-size="14" font-weight="bold" fill="#0f172a">三套中文语料库</text>
-    <text x="125" y="105" font-size="11" fill="#475569">自爬新华网新闻 · 20,000 篇</text>
-    <text x="125" y="122" font-size="11" fill="#475569">DuReader Mini · 100,000 篇</text>
-    <text x="125" y="139" font-size="11" fill="#475569">DuReader 全集 · 8,096,668 篇</text>
-
-    <rect x="268" y="54" width="246" height="48" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.4"/>
-    <text x="391" y="75" font-size="13" font-weight="bold" fill="#1e3a8a">手写流式词法建库 (Compact-Packed)</text>
-    <text x="391" y="92" font-size="10.5" fill="#475569">Bigram 分词 · 10 分片合并 · 8.58M 词项 · 39 GB</text>
-
-    <rect x="268" y="112" width="246" height="48" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.4"/>
-    <text x="391" y="133" font-size="13" font-weight="bold" fill="#115e59">BGE-small-zh-v1.5 GPU 全量编码</text>
-    <text x="391" y="150" font-size="10.5" fill="#475569">512 维 FP32 CLS L2 · Qdrant 1.16 HNSW · 18 GB</text>
-
-    <rect x="570" y="62" width="225" height="90" rx="9" fill="#fffbeb" stroke="#d97706" stroke-width="1.6"/>
-    <text x="682" y="86" font-size="13.5" font-weight="bold" fill="#92400e">契约接口 A · 双索引对齐</text>
-    <text x="682" y="106" font-size="11" fill="#78350f">共享内部 docid 与有序语料指纹</text>
-    <text x="682" y="123" font-size="11" fill="#78350f">SHA-256 校验 · 固定模型版本</text>
-    <text x="682" y="140" font-size="11" fill="#78350f">A1/Compact 与 HNSW 快照原子发布</text>
-
-    <rect x="845" y="62" width="242" height="90" rx="9" fill="#ffffff" stroke="#64748b" stroke-width="1.4" stroke-dasharray="5 3"/>
-    <text x="966" y="86" font-size="13" font-weight="bold" fill="#334155">外部参考与离线评测 (evaluation/)</text>
-    <text x="966" y="106" font-size="11" fill="#475569">BM25S / FAISS IndexFlatIP 精确对照</text>
-    <text x="966" y="123" font-size="11" fill="#475569">TREC 评测 · Paired Bootstrap 95% CI</text>
-    <text x="966" y="140" font-size="11" fill="#475569">SLM (Qwen2.5-1.5B) &amp; CE 重排离线消融</text>
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="667.08pt" height="346.824pt" viewBox="0 0 667.08 346.824" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-11-30T20:44:42.442873</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.10.1, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 346.824 
+L 667.08 346.824 
+L 667.08 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
   </g>
-
-  <!-- Offline Arrows -->
-  <path d="M220,90 L244,90 L244,78 L263,78" fill="none" stroke="#1d4ed8" stroke-width="1.7" marker-end="url(#arrBlue)"/>
-  <path d="M220,122 L244,122 L244,136 L263,136" fill="none" stroke="#0d9488" stroke-width="1.7" marker-end="url(#arrTeal)"/>
-  <path d="M514,78 L542,78 L542,96 L565,96" fill="none" stroke="#1d4ed8" stroke-width="1.7" marker-end="url(#arrBlue)"/>
-  <path d="M514,136 L542,136 L542,118 L565,118" fill="none" stroke="#0d9488" stroke-width="1.7" marker-end="url(#arrTeal)"/>
-  <line x1="795" y1="107" x2="840" y2="107" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr)"/>
-
-  <!-- Band 2: Online Adaptive Multi-Stage Retrieval Engine -->
-  <rect x="14" y="190" width="1092" height="186" rx="12" fill="#f0fdf4" stroke="#bbf7d0" stroke-width="1.2"/>
-  <rect x="26" y="200" width="268" height="24" rx="6" fill="#ccfbf1"/>
-  <text x="160" y="216" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" font-weight="bold" fill="#0f766e" text-anchor="middle">在线检索层：多阶段混合检索与自适应路由 (online/)</text>
-
-  <!-- Online Boxes -->
-  <g font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" text-anchor="middle" filter="url(#sh)">
-    <rect x="30" y="242" width="150" height="114" rx="9" fill="#ffffff" stroke="#0d9488" stroke-width="1.5"/>
-    <text x="105" y="266" font-size="13.5" font-weight="bold" fill="#0f172a">查询解析与过滤</text>
-    <text x="105" y="287" font-size="10.8" fill="#475569">自然语言 OR 并集</text>
-    <text x="105" y="305" font-size="10.8" fill="#475569">AND / NOT / 括号</text>
-    <text x="105" y="323" font-size="10.8" fill="#475569">"短语" 位置硬过滤</text>
-    <text x="105" y="342" font-size="10.5" fill="#0d9488">可选 RM3 / SLM 扩写</text>
-
-    <rect x="218" y="242" width="184" height="114" rx="9" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
-    <text x="310" y="266" font-size="13.5" font-weight="bold" fill="#1e3a8a">第一阶段：词法快速路</text>
-    <text x="310" y="287" font-size="10.8" fill="#475569">BM25 (k1=1.2, b=0.75) / TF-IDF</text>
-    <text x="310" y="305" font-size="10.8" fill="#475569">Numba JIT 块解码 + 512M 缓存</text>
-    <text x="310" y="323" font-size="10.8" fill="#475569">稀疏 NumPy + 大并集双阈值</text>
-    <text x="310" y="342" font-size="10.8" font-weight="bold" fill="#1d4ed8">8M p50 = 43 ms (15.9×)</text>
-
-    <rect x="440" y="242" width="190" height="114" rx="9" fill="#fffbeb" stroke="#d97706" stroke-width="1.8"/>
-    <text x="535" y="265" font-size="13.5" font-weight="bold" fill="#92400e">自适应 Router (四代演进)</text>
-    <text x="535" y="286" font-size="10.5" fill="#78350f">① rules-v1 覆盖率/分差规则</text>
-    <text x="535" y="303" font-size="10.5" fill="#78350f">② 线性收益预测 (Ridge)</text>
-    <text x="535" y="320" font-size="10.5" fill="#78350f">③ 嵌套 CE 门控 + 质量护栏</text>
-    <text x="535" y="337" font-size="10.5" font-weight="bold" fill="#b45309">④ 净收益分解 CE 预算分配</text>
-
-    <rect x="668" y="236" width="208" height="58" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.5"/>
-    <text x="772" y="257" font-size="13" font-weight="bold" fill="#115e59">语义召回 + (加权) RRF 融合</text>
-    <text x="772" y="274" font-size="10.5" fill="#475569">BGE 查询编码 + Qdrant HNSW (ef=64/256)</text>
-    <text x="772" y="288" font-size="10.5" fill="#0f766e">8M 热态 Dense p50 = 15 ms (8t/8t)</text>
-
-    <rect x="668" y="306" width="208" height="54" rx="8" fill="#faf5ff" stroke="#7c3aed" stroke-width="1.4"/>
-    <text x="772" y="327" font-size="12.5" font-weight="bold" fill="#5b21b6">精排研究层：Cross-Encoder 预算</text>
-    <text x="772" y="344" font-size="10.5" fill="#475569">CE-0 / CE-28 / CE-33 / CE-40 按净收益分配</text>
-    <text x="772" y="357" font-size="10" fill="#6d28d9">100k 面板 nDCG@10 = 0.4372 (+0.0130)</text>
-
-    <rect x="914" y="242" width="174" height="114" rx="9" fill="#ffffff" stroke="#0d9488" stroke-width="1.5"/>
-    <text x="1001" y="266" font-size="13.5" font-weight="bold" fill="#0f172a">渲染、高亮与响应</text>
-    <text x="1001" y="287" font-size="10.8" fill="#475569">展示页外部 ID 惰性核验</text>
-    <text x="1001" y="305" font-size="10.8" fill="#475569">Unicode 字符偏移高亮</text>
-    <text x="1001" y="323" font-size="10.8" fill="#475569">回显 routing / timings_ms</text>
-    <text x="1001" y="342" font-size="10.8" fill="#0d9488">HTTP API v2.0 (接口 B)</text>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 23.41476 116.258904 
+L 643.66524 116.258904 
+Q 656.83404 116.258904 656.83404 109.495224 
+L 656.83404 15.818256 
+Q 656.83404 9.054576 643.66524 9.054576 
+L 23.41476 9.054576 
+Q 10.24596 9.054576 10.24596 15.818256 
+L 10.24596 109.495224 
+Q 10.24596 116.258904 23.41476 116.258904 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #f8fafc; stroke: #cbd5e1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 23.41476 254.914344 
+L 643.66524 254.914344 
+Q 656.83404 254.914344 656.83404 248.150664 
+L 656.83404 130.800816 
+Q 656.83404 124.037136 643.66524 124.037136 
+L 23.41476 124.037136 
+Q 10.24596 124.037136 10.24596 130.800816 
+L 10.24596 248.150664 
+Q 10.24596 254.914344 23.41476 254.914344 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #eff6ff; stroke: #93c5fd; stroke-width: 1.15; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 23.41476 337.769424 
+L 643.66524 337.769424 
+Q 656.83404 337.769424 656.83404 331.005744 
+L 656.83404 274.529016 
+Q 656.83404 267.765336 643.66524 267.765336 
+L 23.41476 267.765336 
+Q 10.24596 267.765336 10.24596 274.529016 
+L 10.24596 331.005744 
+Q 10.24596 337.769424 23.41476 337.769424 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #fefce8; stroke-dasharray: 4.07,1.76; stroke-dashoffset: 0; stroke: #eab308; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 29.99916 92.586024 
+L 156.41964 92.586024 
+Q 166.29624 92.586024 166.29624 87.513264 
+L 166.29624 34.418376 
+Q 166.29624 29.345616 156.41964 29.345616 
+L 29.99916 29.345616 
+Q 20.12256 29.345616 20.12256 34.418376 
+L 20.12256 87.513264 
+Q 20.12256 92.586024 29.99916 92.586024 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #ffffff; stroke: #64748b; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 194.60916 92.586024 
+L 314.44524 92.586024 
+Q 324.32184 92.586024 324.32184 87.513264 
+L 324.32184 34.418376 
+Q 324.32184 29.345616 314.44524 29.345616 
+L 194.60916 29.345616 
+Q 184.73256 29.345616 184.73256 34.418376 
+L 184.73256 87.513264 
+Q 184.73256 92.586024 194.60916 92.586024 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #ffffff; stroke: #0284c7; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 352.63476 92.586024 
+L 479.05524 92.586024 
+Q 488.93184 92.586024 488.93184 87.513264 
+L 488.93184 34.418376 
+Q 488.93184 29.345616 479.05524 29.345616 
+L 352.63476 29.345616 
+Q 342.75816 29.345616 342.75816 34.418376 
+L 342.75816 87.513264 
+Q 342.75816 92.586024 352.63476 92.586024 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #ffffff; stroke: #0284c7; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 513.95256 92.586024 
+L 633.78864 92.586024 
+Q 643.66524 92.586024 643.66524 87.513264 
+L 643.66524 34.418376 
+Q 643.66524 29.345616 633.78864 29.345616 
+L 513.95256 29.345616 
+Q 504.07596 29.345616 504.07596 34.418376 
+L 504.07596 87.513264 
+Q 504.07596 92.586024 513.95256 92.586024 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #ffffff; stroke: #059669; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 29.99916 241.386984 
+L 126.78984 241.386984 
+Q 136.66644 241.386984 136.66644 236.314224 
+L 136.66644 152.782776 
+Q 136.66644 147.710016 126.78984 147.710016 
+L 29.99916 147.710016 
+Q 20.12256 147.710016 20.12256 152.782776 
+L 20.12256 236.314224 
+Q 20.12256 241.386984 29.99916 241.386984 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #ffffff; stroke: #1d4ed8; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 155.10276 241.386984 
+L 258.47784 241.386984 
+Q 268.35444 241.386984 268.35444 236.314224 
+L 268.35444 152.782776 
+Q 268.35444 147.710016 258.47784 147.710016 
+L 155.10276 147.710016 
+Q 145.22616 147.710016 145.22616 152.782776 
+L 145.22616 236.314224 
+Q 145.22616 241.386984 155.10276 241.386984 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #ffffff; stroke: #2563eb; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 286.79076 241.386984 
+L 390.16584 241.386984 
+Q 400.04244 241.386984 400.04244 236.314224 
+L 400.04244 152.782776 
+Q 400.04244 147.710016 390.16584 147.710016 
+L 286.79076 147.710016 
+Q 276.91416 147.710016 276.91416 152.782776 
+L 276.91416 236.314224 
+Q 276.91416 241.386984 286.79076 241.386984 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #ffffff; stroke: #0284c7; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 418.47876 241.386984 
+L 515.26944 241.386984 
+Q 525.14604 241.386984 525.14604 236.314224 
+L 525.14604 152.782776 
+Q 525.14604 147.710016 515.26944 147.710016 
+L 418.47876 147.710016 
+Q 408.60216 147.710016 408.60216 152.782776 
+L 408.60216 236.314224 
+Q 408.60216 241.386984 418.47876 241.386984 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #ffffff; stroke: #0d9488; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 543.58236 241.386984 
+L 633.78864 241.386984 
+Q 643.66524 241.386984 643.66524 236.314224 
+L 643.66524 152.782776 
+Q 643.66524 147.710016 633.78864 147.710016 
+L 543.58236 147.710016 
+Q 533.70576 147.710016 533.70576 152.782776 
+L 533.70576 236.314224 
+Q 533.70576 241.386984 543.58236 241.386984 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #ffffff; stroke: #1e3a8a; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_14">
+    <path d="M 29.99916 331.682112 
+L 163.00404 331.682112 
+Q 172.88064 331.682112 172.88064 326.609352 
+L 172.88064 291.438216 
+Q 172.88064 286.365456 163.00404 286.365456 
+L 29.99916 286.365456 
+Q 20.12256 286.365456 20.12256 291.438216 
+L 20.12256 326.609352 
+Q 20.12256 331.682112 29.99916 331.682112 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #ffffff; stroke: #ca8a04; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_15">
+    <path d="M 194.60916 331.682112 
+L 334.19844 331.682112 
+Q 344.07504 331.682112 344.07504 326.609352 
+L 344.07504 291.438216 
+Q 344.07504 286.365456 334.19844 286.365456 
+L 194.60916 286.365456 
+Q 184.73256 286.365456 184.73256 291.438216 
+L 184.73256 326.609352 
+Q 184.73256 331.682112 194.60916 331.682112 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #ffffff; stroke: #ca8a04; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_16">
+    <path d="M 365.80356 331.682112 
+L 498.80844 331.682112 
+Q 508.68504 331.682112 508.68504 326.609352 
+L 508.68504 291.438216 
+Q 508.68504 286.365456 498.80844 286.365456 
+L 365.80356 286.365456 
+Q 355.92696 286.365456 355.92696 291.438216 
+L 355.92696 326.609352 
+Q 355.92696 331.682112 365.80356 331.682112 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #ffffff; stroke: #ca8a04; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_17">
+    <path d="M 530.41356 331.682112 
+L 633.78864 331.682112 
+Q 643.66524 331.682112 643.66524 326.609352 
+L 643.66524 291.438216 
+Q 643.66524 286.365456 633.78864 286.365456 
+L 530.41356 286.365456 
+Q 520.53696 286.365456 520.53696 291.438216 
+L 520.53696 326.609352 
+Q 520.53696 331.682112 530.41356 331.682112 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #ffffff; stroke: #b45309; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #1e293b" x="24.0732" y="23.358832" transform="rotate(-0 24.0732 23.358832)">离线构建与多尺度双索引底座 (Offline Indexing &amp; Frozen Storage)</text>
+   </g>
+   <g id="text_2">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #1e3a8a" x="24.0732" y="138.452079" transform="rotate(-0 24.0732 138.452079)">Tier-1 在线生产混合检索引擎与公网网关 (online/ · search.shwstone.cn 实时服务链路)</text>
+   </g>
+   <g id="text_3">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #854d0e" x="24.0732" y="281.76533" transform="rotate(-0 24.0732 281.76533)">Tier-2 离线二阶交叉编码器重排预算分配研究分支 (evaluation/ · 批量配额与净收益分解评测)</text>
+   </g>
+   <g id="text_4">
+    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #0f172a" x="93.2094" y="53.469908" transform="rotate(-0 93.2094 53.469908)">多源中文语料与清洗</text>
+   </g>
+   <g id="text_5">
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(45.128064 70.596405)">自建新闻 20k (SimHash 去重)</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(47.210845 79.240974)">DuReader 100k &amp; 8.1M 全集</text>
+   </g>
+   <g id="text_6">
+    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #0f172a" x="254.5272" y="53.469908" transform="rotate(-0 254.5272 53.469908)">无依赖字符二元分词</text>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(206.00045 70.389154)">ASCII 词元 + CJK 滑动 Bigram</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(209.716606 79.572554)">位置偏移契约 (analyzer.py)</text>
+   </g>
+   <g id="text_8">
+    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #0f172a" x="415.845" y="53.469908" transform="rotate(-0 415.845 53.469908)">紧凑词法索引与阅读侧车</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(367.825258 70.629483)">compact-packed-v1 (39 GiB)</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(362.861258 79.274052)">Numba 解码 · 12B docid 二分表</text>
+   </g>
+   <g id="text_10">
+    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #0f172a" x="573.8706" y="53.469908" transform="rotate(-0 573.8706 53.469908)">稠密语义编码与 HNSW</text>
+   </g>
+   <g id="text_11">
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(531.248866 70.492266)">BGE-small-zh-v1.5 (512d)</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(523.788037 79.250441)">Qdrant On-Disk (33 段, 8 线程)</text>
+   </g>
+   <g id="line2d_1">
+    <path d="M 93.2094 90.55692 
+L 93.2094 105.7752 
+L 573.8706 105.7752 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke: #059669; stroke-width: 1.2; stroke-linecap: square"/>
+   </g>
+   <g id="text_12">
+    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #0f172a" x="78.3945" y="181.878373" transform="rotate(-0 78.3945 181.878373)">公网接入与多库网关</text>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(40.773266 205.662264)">阿里云 Nginx TLS/Gzip</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(23.779094 214.459677)">SSH Keep-Alive + TCP_NODELAY</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(37.828172 223.297239)">online.gateway (:18083)</text>
+   </g>
+   <g id="text_14">
+    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #0f172a" x="206.7903" y="181.979436" transform="rotate(-0 206.7903 181.979436)">布尔/短语 AST 与受控扩写</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(160.040073 205.896777)">AND/OR/NOT/"短语" 硬过滤</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(173.553058 214.541346)">IDF-RM3 伪相关反馈</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(158.496238 223.185914)">Qwen2.5-1.5B FP16 守护进程</text>
+   </g>
+   <g id="text_16">
+    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #0f172a" x="338.4783" y="181.878373" transform="rotate(-0 338.4783 181.878373)">首轮稀疏并集词法检索</text>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(291.77712 205.581964)">NumPy Sparse-Union BM25</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(295.77273 214.263033)">自适应全文 Bincount 门限</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(293.882144 223.311383)">提取 vocab_cov 与 rel_gap</text>
+   </g>
+   <g id="text_18">
+    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #0f172a" x="466.8741" y="181.878373" transform="rotate(-0 466.8741 181.878373)">规则路由与双模态融合</text>
+   </g>
+   <g id="text_19">
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(421.354038 205.848871)">RuleRouter 零模型开销门控</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(426.292373 214.589252)">加权 RRF (c, w_V) 秩融合</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(425.39128 223.233821)">正下界 Min-Max 线性融合</text>
+   </g>
+   <g id="text_20">
+    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #0f172a" x="588.6855" y="181.878373" transform="rotate(-0 588.6855 181.878373)">动态窗口摘要与精读</text>
+   </g>
+   <g id="text_21">
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(549.707492 205.896777)">KWIC 最大命中密度窗口</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(554.404586 214.541346)">原词/扩写词双色高亮</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(550.637672 223.185914)">8.1M 毫秒级全文阅读器</text>
+   </g>
+   <g id="text_22">
+    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #0f172a" x="96.5016" y="304.57491" transform="rotate(-0 96.5016 304.57491)">前置特征与局部语义查表</text>
+   </g>
+   <g id="text_23">
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(50.638209 315.179689)">96 维 Query/BM25 统计特征</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(47.652623 323.860758)">首轮候选冻结 BGE 与局部覆盖</text>
+   </g>
+   <g id="text_24">
+    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #0f172a" x="264.4038" y="304.57491" transform="rotate(-0 264.4038 304.57491)">最大熵软教师与成对学生</text>
+   </g>
+   <g id="text_25">
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(208.674003 315.124939)">约束 logit 软标签 t_q = σ(α+βΔ_q)</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(213.280988 323.922352)">8 挑战者 × 4 对手成对优势预测</text>
+   </g>
+   <g id="text_26">
+    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #0f172a" x="432.306" y="304.57491" transform="rotate(-0 432.306 304.57491)">文档级涨跌分解与边界换位</text>
+   </g>
+   <g id="text_27">
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(374.825344 315.022283)">正向收益事件·幅度 - 跌出/降位损失</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(382.818844 323.666852)">仅在配额边界 ±25 内重排交换</text>
+   </g>
+   <g id="text_28">
+    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #0f172a" x="582.1011" y="304.57491" transform="rotate(-0 582.1011 304.57491)">交叉编码器预算分配评测</text>
+   </g>
+   <g id="text_29">
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(537.231194 314.969472)">bge-reranker-base (L=256)</text>
+    <text style="font-size: 7.3px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; fill: #475569" transform="translate(531.23778 323.880491)">CE-28 (627条) vs CE-40 (103条)</text>
+   </g>
+   <g id="line2d_2">
+    <path d="M 336.8322 239.35788 
+L 336.8322 262.016208 
+L 96.5016 262.016208 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke-dasharray: 4.255,1.84; stroke-dashoffset: 0; stroke: #b45309; stroke-width: 1.15"/>
+   </g>
+   <g id="patch_18">
+    <path d="M 164.348569 61.134912 
+Q 175.516299 61.134912 185.539204 61.134912 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke: #334155; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 180.339204 57.934912 
+L 185.539204 61.134912 
+L 180.339204 64.334912 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #334155; stroke: #334155; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="patch_19">
+    <path d="M 322.374169 61.134912 
+Q 333.541899 61.134912 343.564804 61.134912 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke: #334155; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 338.364804 57.934912 
+L 343.564804 61.134912 
+L 338.364804 64.334912 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #334155; stroke: #334155; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="patch_20">
+    <path d="M 573.8706 103.772599 
+Q 573.8706 98.163356 573.8706 93.698939 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke: #059669; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 570.6706 98.898939 
+L 573.8706 93.698939 
+L 577.0706 98.898939 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #059669; stroke: #059669; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="patch_21">
+    <path d="M 134.713143 194.717592 
+Q 140.943886 194.717592 146.029803 194.717592 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke: #334155; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 140.829803 191.517592 
+L 146.029803 194.717592 
+L 140.829803 197.917592 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #334155; stroke: #334155; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="patch_22">
+    <path d="M 266.401143 194.717592 
+Q 272.631886 194.717592 277.717803 194.717592 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke: #334155; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 272.517803 191.517592 
+L 277.717803 194.717592 
+L 272.517803 197.917592 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #334155; stroke: #334155; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="patch_23">
+    <path d="M 398.089143 194.717592 
+Q 404.319886 194.717592 409.405803 194.717592 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke: #334155; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 404.205803 191.517592 
+L 409.405803 194.717592 
+L 404.205803 197.917592 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #334155; stroke: #334155; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="patch_24">
+    <path d="M 523.192743 194.717592 
+Q 529.423486 194.717592 534.509403 194.717592 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke: #334155; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 529.309403 191.517592 
+L 534.509403 194.717592 
+L 529.309403 197.917592 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #334155; stroke: #334155; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="patch_25">
+    <path d="M 414.295552 91.822994 
+Q 379.629368 120.14919 345.849694 147.751007 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke: #0284c7; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 351.901154 146.93871 
+L 345.849694 147.751007 
+L 347.851605 141.982788 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #0284c7; stroke: #0284c7; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="patch_26">
+    <path d="M 555.784498 91.725465 
+Q 516.255829 120.148934 477.65664 147.904051 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke: #059669; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 483.746666 147.46635 
+L 477.65664 147.904051 
+L 480.010334 142.270214 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #059669; stroke: #059669; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="patch_27">
+    <path d="M 96.5016 264.015836 
+Q 96.5016 275.203802 96.5016 285.246942 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke-dasharray: 4.44,1.92; stroke-dashoffset: 0; stroke: #b45309; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 99.7016 280.046942 
+L 96.5016 285.246942 
+L 93.3016 280.046942 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #b45309; stroke-dasharray: 4.44,1.92; stroke-dashoffset: 0; stroke: #b45309; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="patch_28">
+    <path d="M 170.931362 309.023784 
+Q 178.808307 309.023784 185.540426 309.023784 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke: #b45309; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 180.340426 305.823784 
+L 185.540426 309.023784 
+L 180.340426 312.223784 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #b45309; stroke: #b45309; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="patch_29">
+    <path d="M 342.125762 309.023784 
+Q 350.002707 309.023784 356.734826 309.023784 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke: #b45309; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 351.534826 305.823784 
+L 356.734826 309.023784 
+L 351.534826 312.223784 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #b45309; stroke: #b45309; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="patch_30">
+    <path d="M 506.735762 309.023784 
+Q 514.612707 309.023784 521.344826 309.023784 
+" clip-path="url(#pd36477a1e5)" style="fill: none; stroke: #b45309; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 516.144826 305.823784 
+L 521.344826 309.023784 
+L 516.144826 312.223784 
+z
+" clip-path="url(#pd36477a1e5)" style="fill: #b45309; stroke: #b45309; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="text_30">
+    <g id="patch_31">
+     <path d="M 274.040977 110.373942 
+L 393.039023 110.373942 
+Q 394.143023 110.373942 394.143023 109.269942 
+L 394.143023 102.280458 
+Q 394.143023 101.176458 393.039023 101.176458 
+L 274.040977 101.176458 
+Q 272.936977 101.176458 272.936977 102.280458 
+L 272.936977 109.269942 
+Q 272.936977 110.373942 274.040977 110.373942 
+z
+" style="fill: #ffffff; stroke: #059669; stroke-width: 0.5; stroke-linejoin: miter"/>
+    </g>
+    <text style="font-weight: 700; font-size: 6.9px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #059669" x="333.54" y="107.786442" transform="rotate(-0 333.54 107.786442)">离线批量向量编码与 SHA256 契约绑定</text>
+   </g>
+   <g id="text_31">
+    <g id="patch_32">
+     <path d="M 524.8713 128.266602 
+L 580.0713 128.266602 
+Q 581.3133 128.266602 581.3133 127.024602 
+L 581.3133 120.035118 
+Q 581.3133 118.793118 580.0713 118.793118 
+L 524.8713 118.793118 
+Q 523.6293 118.793118 523.6293 120.035118 
+L 523.6293 127.024602 
+Q 523.6293 128.266602 524.8713 128.266602 
+z
+" style="fill: #ffffff; opacity: 0.95; stroke: #059669; stroke-width: 0.5; stroke-linejoin: miter"/>
+    </g>
+    <text style="font-weight: 700; font-size: 6.9px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #059669" x="552.4713" y="125.541102" transform="rotate(-0 552.4713 125.541102)">按需触发向量召回</text>
+   </g>
+   <g id="text_32">
+    <g id="patch_33">
+     <path d="M 162.375708 266.61495 
+L 280.834692 266.61495 
+Q 281.938692 266.61495 281.938692 265.51095 
+L 281.938692 258.521466 
+Q 281.938692 257.417466 280.834692 257.417466 
+L 162.375708 257.417466 
+Q 161.271708 257.417466 161.271708 258.521466 
+L 161.271708 265.51095 
+Q 161.271708 266.61495 162.375708 266.61495 
+z
+" style="fill: #ffffff; stroke: #b45309; stroke-width: 0.5; stroke-linejoin: miter"/>
+    </g>
+    <text style="font-weight: 700; font-size: 6.9px; font-family: 'Noto Sans CJK JP', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #b45309" x="221.6052" y="264.02745" transform="rotate(-0 221.6052 264.02745)">离线导出首轮 BM25 候选池与冻结特征</text>
+   </g>
   </g>
-
-  <!-- Online Arrows -->
-  <line x1="180" y1="299" x2="213" y2="299" stroke="#475569" stroke-width="1.7" marker-end="url(#arr)"/>
-  <line x1="402" y1="299" x2="435" y2="299" stroke="#475569" stroke-width="1.7" marker-end="url(#arr)"/>
-  <path d="M630,278 L650,278 L650,265 L663,265" fill="none" stroke="#0d9488" stroke-width="1.7" marker-end="url(#arrTeal)"/>
-  <path d="M630,320 L650,320 L650,333 L663,333" fill="none" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr)"/>
-  <path d="M876,265 L895,265 L895,290 L909,290" fill="none" stroke="#0d9488" stroke-width="1.7" marker-end="url(#arrTeal)"/>
-  <path d="M876,333 L895,333 L895,310 L909,310" fill="none" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr)"/>
-  <!-- Direct BM25 fast bypass arrow -->
-  <path d="M535,242 L535,222 L1001,222 L1001,237" fill="none" stroke="#d97706" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrAmber)"/>
-  <text x="772" y="217" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" font-weight="bold" fill="#b45309" text-anchor="middle">词法充分 / 显式约束 → 直接返回 BM25，跳过向量与融合</text>
-
-  <!-- Vertical link from Contract A to Online -->
-  <path d="M682,152 L682,179 L310,179 L310,237" fill="none" stroke="#d97706" stroke-width="1.8" marker-end="url(#arrAmber)"/>
-  <path d="M682,179 L772,179 L772,231" fill="none" stroke="#d97706" stroke-width="1.8" marker-end="url(#arrAmber)"/>
-
-  <!-- Band 3: Web Deployment & Gateway -->
-  <rect x="14" y="394" width="1092" height="102" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
-  <rect x="26" y="404" width="248" height="24" rx="6" fill="#e2e8f0"/>
-  <text x="150" y="420" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" font-weight="bold" fill="#1e293b" text-anchor="middle">部署与交互层：公网网站与多数据集网关</text>
-
-  <g font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" text-anchor="middle" filter="url(#sh)">
-    <rect x="30" y="436" width="232" height="48" rx="8" fill="#ffffff" stroke="#0d9488" stroke-width="1.5"/>
-    <text x="146" y="456" font-size="12.5" font-weight="bold" fill="#0f172a">知海 Web 检索实验室 (浏览器)</text>
-    <text x="146" y="473" font-size="10.5" fill="#475569">三数据源切换 · 四模式对比 · RM3/TF-IDF</text>
-
-    <rect x="306" y="436" width="240" height="48" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
-    <text x="426" y="456" font-size="12.5" font-weight="bold" fill="#1e3a8a">阿里云 ECS Nginx (HTTPS)</text>
-    <text x="426" y="473" font-size="10.5" fill="#475569">search.shwstone.cn · 静态托管 · 限流熔断</text>
-
-    <rect x="590" y="436" width="212" height="48" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
-    <text x="696" y="456" font-size="12.5" font-weight="bold" fill="#92400e">SSH 反向隧道 (systemd)</text>
-    <text x="696" y="473" font-size="10.5" fill="#78350f">127.0.0.1:18081 ↔ 本机 18083</text>
-
-    <rect x="846" y="436" width="242" height="48" rx="8" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
-    <text x="967" y="456" font-size="12.5" font-weight="bold" fill="#14532d">多数据集网关 + 3 独立检索服务</text>
-    <text x="967" y="473" font-size="10.5" fill="#475569">news20k (:18180) · 100k (:18181) · 8M (:18086)</text>
-  </g>
-
-  <line x1="262" y1="460" x2="301" y2="460" stroke="#475569" stroke-width="1.7" marker-end="url(#arr)"/>
-  <line x1="546" y1="460" x2="585" y2="460" stroke="#475569" stroke-width="1.7" marker-end="url(#arr)"/>
-  <line x1="802" y1="460" x2="841" y2="460" stroke="#475569" stroke-width="1.7" marker-end="url(#arr)"/>
-  <path d="M967,436 L967,385 L1001,385 L1001,361" fill="none" stroke="#15803d" stroke-width="1.7" marker-end="url(#arr)"/>
+ </g>
+ <defs>
+  <clipPath id="pd36477a1e5">
+   <rect x="4.32" y="4.32" width="658.44" height="338.184"/>
+  </clipPath>
+ </defs>
 </svg>

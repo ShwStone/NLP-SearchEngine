@@ -3,6 +3,8 @@ const queryInput = document.querySelector("#query");
 const modeInput = document.querySelector("#mode");
 const modeTabs = document.querySelector("#mode-tabs");
 const lexicalOptions = document.querySelector("#lexical-options");
+const fusionOptions = document.querySelector("#fusion-options") || null;
+const fusionPresetInput = document.querySelector("#fusion-preset") || null;
 const scorerInput = document.querySelector("#scorer");
 const expanderInput = document.querySelector("#expander");
 const kInput = document.querySelector("#k");
@@ -15,6 +17,7 @@ const comparePanel = document.querySelector("#compare-panel");
 const observability = document.querySelector("#observability");
 const summary = document.querySelector("#summary");
 const compactTimings = document.querySelector("#compact-timings");
+const fallbackBanner = document.querySelector("#fallback-banner") || null;
 const toggleTraceButton = document.querySelector("#toggle-trace");
 const traceDetails = document.querySelector("#trace-details");
 const expandedTermsBox = document.querySelector("#expanded-terms");
@@ -25,6 +28,7 @@ const indexDetails = document.querySelector("#index-identity");
 const identityFactsBox = document.querySelector("#identity-facts");
 const datasetPicker = document.querySelector("#dataset-picker");
 const datasetDescription = document.querySelector("#dataset-description");
+const domainHintBox = document.querySelector("#domain-hint") || null;
 const exampleQueries = document.querySelector("#example-queries");
 const recentQueriesBox = document.querySelector("#recent-queries");
 const pagination = document.querySelector("#pagination");
@@ -44,6 +48,7 @@ const docDrawerId = document.querySelector("#doc-drawer-id");
 const docDrawerCopyId = document.querySelector("#doc-drawer-copy-id");
 const docDrawerTitle = document.querySelector("#doc-drawer-title");
 const docDrawerMeta = document.querySelector("#doc-drawer-meta");
+const docDrawerPrevHit = document.querySelector("#doc-drawer-prev-hit") || null;
 const docDrawerNextHit = document.querySelector("#doc-drawer-next-hit");
 const docDrawerBody = document.querySelector("#doc-drawer-body");
 const docDrawerCopy = document.querySelector("#doc-drawer-copy");
@@ -52,23 +57,70 @@ const docDrawerResearch = document.querySelector("#doc-drawer-research");
 const RECENT_STORAGE_KEY = "zhihai_recent_queries_v1";
 const RECENT_MAX = 6;
 
+const FUSION_PRESETS = {
+  rrf_default: { label: "等权 RRF (1:1, c=60)", params: {} },
+  rrf_c10: { label: "紧凑 RRF (1:1, c=10)", params: { fusion: "rrf", rrf_c: 10 } },
+  rrf_qa: { label: "偏语义 RRF (w=3.0, c=10)", params: { fusion: "rrf", rrf_c: 10, dense_weight: 3.0 } },
+  minmax_news: { label: "偏词法 Min-Max (α=0.25)", params: { fusion: "minmax", dense_weight: 0.25 } },
+  minmax_qa: { label: "偏语义 Min-Max (α=0.75)", params: { fusion: "minmax", dense_weight: 0.75 } },
+};
+
+const DOMAIN_RECOMMENDATIONS = {
+  news20k: {
+    summary: "长篇实体新闻 · 词法强域（BM25 nDCG@10 0.9168 > Dense 0.7513；Dev 选优 Min-Max α=0.25 达 0.9284）",
+    syntaxExample: '"医用同位素" AND 秦山',
+    preset: { mode: "hybrid", fusionPreset: "minmax_news", expander: "none", label: "一键应用新闻最优融合 (Min-Max α=0.25)" },
+  },
+  mini100k: {
+    summary: "短句中文问答 · 语义强域（Dense nDCG@10 0.2648 > BM25 0.1340；开启 Qwen2.5 SLM 扩写全模式显著增益）",
+    syntaxExample: '"法定节假日"',
+    preset: { mode: "hybrid", fusionPreset: "rrf_qa", expander: "slm", label: "一键应用问答推荐 (偏语义 RRF + SLM 扩写)" },
+  },
+  official8m: {
+    summary: "八百万全量问答 · 语义强域（Dense nDCG@10 0.2560 > BM25 0.1265；BM25 15.9× 加速 p50 43ms，热态向量 15ms）",
+    syntaxExample: '"平衡摩擦力"',
+    preset: { mode: "hybrid", fusionPreset: "rrf_qa", expander: "slm", label: "一键应用全集推荐 (偏语义 RRF + SLM 扩写)" },
+  },
+};
+
+const REASON_LABELS = {
+  forced_lexical: "指定词法模式 (forced_lexical)",
+  forced_dense: "指定语义模式 (forced_dense)",
+  forced_hybrid: "指定混合模式 (forced_hybrid)",
+  lexical_sufficient: "词法信号充足，跳过向量 (lexical_sufficient)",
+  no_lexical_hits: "词法零命中，触发语义救援 (no_lexical_hits)",
+  low_vocab_coverage: "词表覆盖率偏低，触发语义补充 (low_vocab_coverage)",
+  small_relative_gap: "前两名分差过小，触发语义消歧 (small_relative_gap)",
+  explicit_constraints: "含显式布尔/短语约束，安全锁定词法 (explicit_constraints)",
+  vector_unavailable: "向量服务暂不可达，已优雅降级词法 (vector_unavailable)",
+};
+
 const state = {
   catalog: [],
+  upstreams: {},
   dataset: "",
   offset: 0,
   resultCount: 0,
+  totalHits: null,
+  hasMore: null,
   requestedOffset: 0,
+  requestedView: "search",
   requestSerial: 0,
+  infoSerial: 0,
   controller: null,
+  infoController: null,
   info: null,
   activeView: "search", // "search" | "compare"
   lastQuery: "",
+  lastSingleRenderedQuery: "",
   resultMap: new Map(),
   visitedDocs: new Set(),
   drawer: {
     serial: 0,
     controller: null,
+    returnFocusEl: null,
     docId: "",
+    internalId: null,
     title: "",
     text: "",
     hitIndex: -1,
@@ -88,6 +140,7 @@ const SCORE_LABELS = {
   tfidf: "TF-IDF",
   cosine: "Cosine",
   rrf: "RRF",
+  minmax: "MinMax",
 };
 
 const SOURCE_META = {
@@ -99,7 +152,7 @@ const SOURCE_META = {
 const ROUTING_LABELS = {
   requested_mode: "请求模式",
   executed_mode: "执行模式",
-  reason: "路由原因",
+  reason: "路由决策",
   score_kind: "分数类型",
   vector_used: "使用向量",
   vector_attempted: "尝试向量",
@@ -108,7 +161,9 @@ const ROUTING_LABELS = {
   policy_version: "策略版本",
 };
 
-const LEADING_NOISE_RE = /^(?:\s|(?:您好|你好|亲爱的?|朋友|楼主|患者你好|医生建议|病情分析|指导意见|意见建议|问题分析|健康指导|参考答案|最佳答案|网友回答|精选回答|回答|答|问|解析|摘要|导读|正文|来源|编辑|记者)[：:，,！!、\s]+|【[^】]{1,12}】\s*[：:]?\s*|\[图\]\s*|[（(]?\d+[）)\.、．]\s*)+/u;
+const BOILERPLATE_PREFIX_RE = /^(?:\s|(?:您好|你好|亲爱的?|朋友|楼主|患者你好|医生建议|病情分析|指导意见|意见建议|问题分析|健康指导|参考答案|最佳答案|网友回答|精选回答|回答|答|问|解析|摘要|导读|正文|来源|编辑|记者)[：:，,！!、\s]+|【[^】]{1,12}】\s*[：:]?\s*|\[图\]\s*)+/u;
+const SINGLE_LEADING_INDEX_RE = /^[（(]?1[）)\.、．]\s*/u;
+const MULTI_LIST_CHECK_RE = /(?:^|\s)[（(]?2[）)\.、．]\s*/u;
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
@@ -121,8 +176,25 @@ function setStatus(message, kind = "") {
   statusBox.className = `status ${kind}`.trim();
 }
 
-function showError(message) {
-  errorBox.textContent = message;
+function humanizeErrorMessage(rawMessage, status = 0) {
+  const msg = String(rawMessage || "").trim();
+  if (status === 429 || /HTTP 429/.test(msg)) {
+    return "请求过于频繁触发并发限流（HTTP 429），请稍候 1 秒重试。";
+  }
+  if (msg === "dataset upstream unavailable") {
+    return "当前数据源检索后端正在启动或暂不可达，请稍后重试。";
+  }
+  return msg || (status ? `请求失败（HTTP ${status}）` : "请求失败，请稍后重试");
+}
+
+function showError(message, action = null) {
+  if (!action) {
+    errorBox.textContent = message;
+    errorBox.hidden = false;
+    return;
+  }
+  errorBox.innerHTML = `<span>${escapeHtml(message)}</span>`
+    + `<button type="button" class="error-action-btn" data-error-action="${escapeHtml(action.kind)}">${escapeHtml(action.label)}</button>`;
   errorBox.hidden = false;
 }
 
@@ -142,6 +214,10 @@ function setTraceOpen(open) {
 function clearObservability() {
   summary.textContent = "";
   if (compactTimings) compactTimings.innerHTML = "";
+  if (fallbackBanner) {
+    fallbackBanner.textContent = "";
+    fallbackBanner.hidden = true;
+  }
   if (expandedTermsBox) {
     expandedTermsBox.innerHTML = "";
     expandedTermsBox.hidden = true;
@@ -161,15 +237,28 @@ function clearCompare() {
 }
 
 function syncLexicalControls() {
-  const isLexical = modeInput.value === "lexical";
+  const isLexical = modeInput.value === "lexical" && state.activeView !== "compare";
   if (lexicalOptions) lexicalOptions.hidden = !isLexical;
   if (scorerInput) {
     scorerInput.disabled = !isLexical;
     if (!isLexical) scorerInput.value = "bm25";
   }
   if (expanderInput) {
-    expanderInput.disabled = !isLexical;
-    if (!isLexical) expanderInput.value = "none";
+    expanderInput.disabled = false;
+    if (Array.isArray(expanderInput.options) || expanderInput.options?.length) {
+      Array.from(expanderInput.options).forEach((opt) => {
+        if (opt.value === "rm3") opt.disabled = !isLexical;
+      });
+    }
+    if (!isLexical && expanderInput.value === "rm3") {
+      expanderInput.value = "none";
+    }
+  }
+  if (fusionOptions) {
+    const showFusion = state.activeView === "compare"
+      || modeInput.value === "hybrid"
+      || modeInput.value === "adaptive";
+    fusionOptions.hidden = !showFusion;
   }
 }
 
@@ -239,8 +328,16 @@ function formatScoreBadge(score, scoreKind) {
   const num = Number(score);
   if (!Number.isFinite(num)) return "";
   const label = SCORE_LABELS[scoreKind] || "";
-  const digits = scoreKind === "rrf" || scoreKind === "cosine" ? 4 : 2;
+  const digits = scoreKind === "rrf" || scoreKind === "cosine" || scoreKind === "minmax" ? 4 : 2;
   return label ? `${label} ${num.toFixed(digits)}` : num.toFixed(4);
+}
+
+function stripLeadingNoise(raw) {
+  let cleaned = raw.replace(BOILERPLATE_PREFIX_RE, "");
+  if (!MULTI_LIST_CHECK_RE.test(cleaned)) {
+    cleaned = cleaned.replace(SINGLE_LEADING_INDEX_RE, "");
+  }
+  return cleaned;
 }
 
 function deriveResultTitle(item) {
@@ -252,7 +349,7 @@ function deriveResultTitle(item) {
   if (!raw.trim()) {
     return { text: textField(item?.doc_id) || "未命名文档", isDerived: false, consumedEnd: 0 };
   }
-  const stripped = raw.replace(LEADING_NOISE_RE, "");
+  const stripped = stripLeadingNoise(raw);
   const working = stripped.trim() ? stripped : raw.trimStart();
   const fullChars = Array.from(raw);
   const chars = Array.from(working);
@@ -307,7 +404,6 @@ function deriveResultTitle(item) {
 }
 
 function vectorStatus(info) {
-  // vector_ready is a startup configuration statement, not a live Qdrant probe.
   const configured = (info.retrieval || {}).vector_ready;
   if (configured === true) {
     return { summary: "向量启动时已配置 · 非实时健康", detail: "启动时已配置（启动校验，非后端实时健康）", tone: "positive" };
@@ -421,25 +517,72 @@ function renderIdentityFacts(info) {
   }).join("");
 }
 
+function safeDelay(fn, ms) {
+  if (typeof setTimeout === "function") setTimeout(fn, ms);
+}
+
 async function copyIdentityValue(button) {
   const value = button.getAttribute("data-copy") || "";
+  const original = button.textContent || "复制";
   try {
     await navigator.clipboard.writeText(value);
     button.textContent = "已复制";
   } catch (_) {
     button.textContent = "复制失败";
   }
+  safeDelay(() => { button.textContent = original; }, 1500);
 }
 
-function renderRouting(routing) {
-  routingBox.innerHTML = Object.entries(ROUTING_LABELS)
+function renderRouting(routing, parsed = null) {
+  const rows = Object.entries(ROUTING_LABELS)
     .filter(([key]) => key in routing)
     .map(([key, label]) => {
-      const value = typeof routing[key] === "boolean"
-        ? formatBoolean(routing[key]) : routing[key];
-      const className = routing[key] === true ? " fact-value positive" : " fact-value";
-      return `<div class="fact"><dt>${escapeHtml(label)}</dt><dd class="${className}">${escapeHtml(value)}</dd></div>`;
-    }).join("");
+      let rawVal = routing[key];
+      let displayVal;
+      if (typeof rawVal === "boolean") {
+        displayVal = formatBoolean(rawVal);
+      } else if (key === "reason" && REASON_LABELS[rawVal]) {
+        displayVal = REASON_LABELS[rawVal];
+      } else {
+        displayVal = String(rawVal);
+      }
+      let className = "fact-value";
+      if (key === "fallback") {
+        if (rawVal === true) className = "fact-value warning";
+      } else if (rawVal === true) {
+        className = "fact-value positive";
+      }
+      return `<div class="fact"><dt>${escapeHtml(label)}</dt><dd class="${className}" title="${escapeHtml(displayVal)}">${escapeHtml(displayVal)}</dd></div>`;
+    });
+
+  if (routing.features && typeof routing.features === "object") {
+    const f = routing.features;
+    const covText = typeof f.vocab_coverage === "number"
+      ? `${(f.vocab_coverage * 100).toFixed(0)}% (阈值 ${(Number(f.min_vocab_coverage ?? 0.7) * 100).toFixed(0)}%)`
+      : MISSING_VALUE;
+    const gapText = typeof f.relative_gap === "number"
+      ? `${f.relative_gap.toFixed(3)} (阈值 ${Number(f.min_relative_gap ?? 0.1).toFixed(2)})`
+      : "—（命中不足 2 篇）";
+    rows.push(`<div class="fact"><dt>词表覆盖率</dt><dd class="fact-value" title="${escapeHtml(covText)}">${escapeHtml(covText)}</dd></div>`);
+    rows.push(`<div class="fact"><dt>Top1-Top2 相对分差</dt><dd class="fact-value" title="${escapeHtml(gapText)}">${escapeHtml(gapText)}</dd></div>`);
+  }
+
+  if (routing.fusion && typeof routing.fusion === "object") {
+    const fu = routing.fusion;
+    const fuText = fu.method === "minmax"
+      ? `Min-Max 线性插值 (α_dense=${fu.alpha_dense}, w_lex=${fu.w_lexical})`
+      : `RRF (c=${fu.rrf_c}, w_B=${fu.w_lexical}, w_V=${fu.w_dense})`;
+    rows.push(`<div class="fact"><dt>融合配置</dt><dd class="fact-value positive" title="${escapeHtml(fuText)}">${escapeHtml(fuText)}</dd></div>`);
+  }
+
+  if (parsed && typeof parsed === "object" && parsed.type) {
+    const parseText = parsed.explicit_constraints
+      ? `布尔/短语硬约束过滤 (${(parsed.terms || []).join(", ") || "纯排除"})`
+      : `自然语言词项并集 (${(parsed.terms || []).join(" · ")})`;
+    rows.push(`<div class="fact"><dt>查询语法解析</dt><dd class="fact-value" title="${escapeHtml(parseText)}">${escapeHtml(parseText)}</dd></div>`);
+  }
+
+  routingBox.innerHTML = rows.join("");
 }
 
 function renderTimings(timings) {
@@ -458,7 +601,6 @@ function renderTimings(timings) {
 }
 
 function highlightedSnippet(text, highlights = []) {
-  // API offsets count Unicode code points, not JavaScript UTF-16 code units.
   const source = Array.from(String(text || ""));
   const spans = highlights.map((highlight) => ({
     start: Math.max(0, Math.min(source.length, Number(highlight.start) || 0)),
@@ -480,31 +622,43 @@ function highlightedSnippet(text, highlights = []) {
   return pieces.join("") || "<span class=\"muted\">无摘要</span>";
 }
 
-function renderCardSnippet(item, derived) {
+function computeSnippetWindow(item, derived) {
   const raw = String(item.snippet || "");
   const chars = Array.from(raw);
-  const highlights = item.highlights;
-  if (!Array.isArray(highlights)) {
-    // Preserve strict validation behavior for malformed responses.
-    return highlightedSnippet(raw, highlights);
+  const baseStart = Math.max(0, Number(item.snippet_start) || 0);
+  const highlights = Array.isArray(item.highlights) ? item.highlights : null;
+  if (!highlights) {
+    return { raw, chars, baseStart, localCut: 0, effectiveStart: baseStart, effectiveEnd: baseStart + chars.length, highlights: item.highlights };
   }
-  let startOffset = 0;
-  if (derived.isDerived && derived.consumedEnd > 0 && chars.length - derived.consumedEnd >= 35) {
-    const visibleHits = highlights.filter((h) => Number(h.start) < chars.length && Number(h.end) > 0).length;
+  let localCut = 0;
+  if (baseStart === 0 && derived.isDerived && derived.consumedEnd > 0 && chars.length - derived.consumedEnd >= 35) {
     const afterHits = highlights.filter((h) => Number(h.end) > derived.consumedEnd && Number(h.start) < chars.length).length;
-    if (visibleHits === 0 || afterHits > 0) {
-      startOffset = derived.consumedEnd;
+    const prefixHits = highlights.filter((h) => Number(h.start) < derived.consumedEnd && Number(h.end) > 0).length;
+    if (prefixHits === 0 || afterHits > 0) {
+      localCut = derived.consumedEnd;
     }
   }
-  const slicedText = startOffset > 0 ? chars.slice(startOffset).join("") : raw;
-  const shiftedHighlights = startOffset > 0
-    ? highlights
-      .filter((h) => Number(h.end) > startOffset)
-      .map((h) => ({ start: Number(h.start) - startOffset, end: Number(h.end) - startOffset, kind: h.kind }))
-    : highlights;
+  const effectiveStart = baseStart + localCut;
+  const effectiveEnd = baseStart + chars.length;
+  return { raw, chars, baseStart, localCut, effectiveStart, effectiveEnd, highlights };
+}
+
+function renderCardSnippet(item, derived) {
+  const win = computeSnippetWindow(item, derived);
+  if (!Array.isArray(win.highlights)) {
+    return highlightedSnippet(win.raw, win.highlights);
+  }
+  const slicedText = win.localCut > 0 ? win.chars.slice(win.localCut).join("") : win.raw;
+  const shiftedHighlights = win.effectiveStart > 0
+    ? win.highlights
+      .filter((h) => Number(h.end) > win.effectiveStart && Number(h.start) < win.effectiveEnd)
+      .map((h) => ({ start: Number(h.start) - win.effectiveStart, end: Number(h.end) - win.effectiveStart, kind: h.kind }))
+    : win.highlights;
   const html = highlightedSnippet(slicedText, shiftedHighlights);
-  const mayContinue = chars.length >= 180 && !/[。！？?!…]$/.test(raw.trim());
-  return mayContinue ? `${html}<span class="snippet-ellipsis">…</span>` : html;
+  const leadEllipsis = win.baseStart > 0 ? '<span class="snippet-ellipsis">…</span>' : "";
+  const mayContinue = win.chars.length >= 180 && !/[。！？?!…]$/.test(win.raw.trim());
+  const tailEllipsis = mayContinue ? '<span class="snippet-ellipsis">…</span>' : "";
+  return `${leadEllipsis}${html}${tailEllipsis}`;
 }
 
 function splitParagraphRanges(chars) {
@@ -561,10 +715,17 @@ function splitParagraphRanges(chars) {
   return refined;
 }
 
-function renderDocumentParagraphs(text, highlights = []) {
-  const chars = Array.from(String(text || ""));
-  if (!chars.length) return '<p class="muted">文档内容为空</p>';
-  const spans = Array.isArray(highlights) ? highlights : [];
+function renderDocumentParagraphs(text, highlights = [], skipPrefix = 0) {
+  const allChars = Array.from(String(text || ""));
+  if (!allChars.length) return '<p class="muted">文档内容为空</p>';
+  const cut = skipPrefix > 0 && allChars.length - skipPrefix >= 25 ? skipPrefix : 0;
+  const chars = cut > 0 ? allChars.slice(cut) : allChars;
+  const rawSpans = Array.isArray(highlights) ? highlights : [];
+  const spans = cut > 0
+    ? rawSpans.filter((h) => Number(h.end) > cut).map((h) => ({
+      start: Number(h.start) - cut, end: Number(h.end) - cut, kind: h.kind,
+    }))
+    : rawSpans;
   const paragraphs = [];
   for (let [a, b] of splitParagraphRanges(chars)) {
     while (a < b && /\s/.test(chars[a])) a += 1;
@@ -579,32 +740,42 @@ function renderDocumentParagraphs(text, highlights = []) {
   return paragraphs.join("") || '<p class="muted">文档内容为空</p>';
 }
 
+function buildHitBadge(totalHits, visibleHits) {
+  if (totalHits <= 0) return "";
+  if (visibleHits <= 0) {
+    return `<span class="hit-badge has-more">正文后段命中 ${totalHits} 处 · 点击定位</span>`;
+  }
+  const extraHits = Math.max(0, totalHits - visibleHits);
+  if (extraHits > 0) {
+    return `<span class="hit-badge has-more">摘要命中 ${visibleHits} 处 · 全文共 ${totalHits} 处</span>`;
+  }
+  return `<span class="hit-badge">命中 ${totalHits} 处</span>`;
+}
+
 function renderResults(data) {
   const results = Array.isArray(data.results) ? data.results : [];
   state.resultMap.clear();
   if (!results.length) {
-    resultBox.innerHTML = `<div class="empty-state compact"><span class="empty-index">NO MATCH</span><h2>没有找到结果</h2><p>换一个关键词，或点击上方标签切换混合/语义检索模式试试。</p></div>`;
+    resultBox.innerHTML = `<div class="empty-state compact"><span class="empty-index">NO MATCH</span><h2>没有找到结果</h2><p>换一个关键词，或点击上方标签切换混合/语义检索及 SLM 查询扩写试试。</p></div>`;
     return;
   }
   const source = sourceMetaFor(state.dataset);
   const scoreKind = data.routing?.score_kind || "";
   resultBox.innerHTML = results.map((item) => {
     const derived = deriveResultTitle(item);
+    const win = computeSnippetWindow(item, derived);
     const snippetHtml = renderCardSnippet(item, derived);
-    const snippetChars = Array.from(String(item.snippet || "")).length;
     const allHighlights = Array.isArray(item.highlights) ? item.highlights : [];
     const totalHits = allHighlights.length;
-    const visibleHits = allHighlights.filter((h) => Number(h.start) < snippetChars).length;
-    const extraHits = Math.max(0, totalHits - visibleHits);
-    const hitBadge = totalHits > 0
-      ? `<span class="hit-badge${extraHits > 0 ? " has-more" : ""}">${extraHits > 0
-        ? `全文 ${totalHits} 处命中 · 正文另有 ${extraHits} 处`
-        : `命中 ${totalHits} 处`}</span>`
-      : "";
+    const visibleHits = allHighlights.filter(
+      (h) => Number(h.end) > win.effectiveStart && Number(h.start) < win.effectiveEnd,
+    ).length;
+    const hitBadge = buildHitBadge(totalHits, visibleHits);
     const visited = state.visitedDocs.has(item.doc_id);
     const scoreText = formatScoreBadge(item.score, scoreKind);
     state.resultMap.set(item.doc_id, {
       item,
+      internalId: Number.isInteger(item.internal_id) ? item.internal_id : null,
       derivedTitle: derived.text,
       scoreText,
       sourceName: source.name,
@@ -628,7 +799,7 @@ function renderResults(data) {
       </div>
       <p class="snippet">${snippetHtml}</p>
       <div class="result-footer">
-        <button type="button" class="read-more-btn" data-open-doc="${escapeHtml(item.doc_id)}">阅读全文 →</button>
+        <span class="read-more-tag" aria-hidden="true">阅读全文 →</span>
         ${hitBadge}
         <button type="button" class="copy-doc" data-copy-doc="${escapeHtml(item.doc_id)}" title="完整 ID：${escapeHtml(item.doc_id)}">复制 ID</button>
       </div>
@@ -645,9 +816,13 @@ function datasetEndpoint(kind) {
   return `/datasets/${encodeURIComponent(state.dataset)}/${kind}`;
 }
 
-function docEndpoint(docId, query = "") {
+function docEndpoint(docId, query = "", internalId = null, expander = "none") {
   const encodedId = encodeURIComponent(docId);
-  const qs = query ? `?q=${encodeURIComponent(query)}` : "";
+  const parts = [];
+  if (query) parts.push(`q=${encodeURIComponent(query)}`);
+  if (Number.isInteger(internalId) && internalId >= 0) parts.push(`i=${internalId}`);
+  if (expander && expander !== "none") parts.push(`expander=${encodeURIComponent(expander)}`);
+  const qs = parts.length ? `?${parts.join("&")}` : "";
   if (!state.dataset) return `/doc/${encodedId}${qs}`;
   return `/datasets/${encodeURIComponent(state.dataset)}/doc/${encodedId}${qs}`;
 }
@@ -709,22 +884,28 @@ function closeDocumentDrawer() {
   if (typeof document !== "undefined" && document.body?.classList) {
     document.body.classList.remove("drawer-open");
   }
+  if (state.drawer.returnFocusEl && typeof state.drawer.returnFocusEl.focus === "function") {
+    try { state.drawer.returnFocusEl.focus(); } catch (_) {}
+  }
+  state.drawer.returnFocusEl = null;
 }
 
 function updateDrawerHitCounter() {
   if (!docDrawerNextHit) return;
   if (state.drawer.hitCount <= 0) {
     docDrawerNextHit.hidden = true;
+    if (docDrawerPrevHit) docDrawerPrevHit.hidden = true;
     return;
   }
   docDrawerNextHit.hidden = false;
+  if (docDrawerPrevHit) docDrawerPrevHit.hidden = state.drawer.hitCount <= 1;
   const current = state.drawer.hitIndex >= 0 ? state.drawer.hitIndex + 1 : 0;
   docDrawerNextHit.textContent = current > 0
-    ? `下一处命中 (${current}/${state.drawer.hitCount}) ↓`
+    ? `下一处 (${current}/${state.drawer.hitCount}) ↓`
     : `跳到命中 (共 ${state.drawer.hitCount} 处) ↓`;
 }
 
-function jumpToNextHit() {
+function stepDrawerHit(delta) {
   if (!docDrawerBody || typeof docDrawerBody.querySelectorAll !== "function") return;
   const marks = Array.from(docDrawerBody.querySelectorAll("mark"));
   state.drawer.hitCount = marks.length;
@@ -735,7 +916,11 @@ function jumpToNextHit() {
   if (state.drawer.hitIndex >= 0 && marks[state.drawer.hitIndex]?.classList) {
     marks[state.drawer.hitIndex].classList.remove("active-hit");
   }
-  state.drawer.hitIndex = (state.drawer.hitIndex + 1) % marks.length;
+  if (state.drawer.hitIndex < 0) {
+    state.drawer.hitIndex = delta >= 0 ? 0 : marks.length - 1;
+  } else {
+    state.drawer.hitIndex = (state.drawer.hitIndex + delta + marks.length) % marks.length;
+  }
   const target = marks[state.drawer.hitIndex];
   if (target?.classList) target.classList.add("active-hit");
   if (typeof target?.scrollIntoView === "function") {
@@ -744,17 +929,29 @@ function jumpToNextHit() {
   updateDrawerHitCounter();
 }
 
-async function openDocument(docId) {
+function jumpToNextHit() {
+  stepDrawerHit(1);
+}
+
+function jumpToPrevHit() {
+  stepDrawerHit(-1);
+}
+
+async function openDocument(docId, triggerEl = null) {
   if (!docDrawer || !docId) return;
   const cached = state.resultMap.get(docId);
   const query = state.lastQuery || queryInput.value.trim();
   const source = sourceMetaFor(state.dataset);
+  const internalId = Number.isInteger(cached?.internalId) ? cached.internalId : null;
+  const activeExpander = expanderInput?.value || "none";
 
   if (state.drawer.controller) state.drawer.controller.abort();
   const serial = ++state.drawer.serial;
   const controller = typeof AbortController === "function" ? new AbortController() : null;
   state.drawer.controller = controller;
+  state.drawer.returnFocusEl = triggerEl || (typeof document !== "undefined" ? document.activeElement : null);
   state.drawer.docId = docId;
+  state.drawer.internalId = internalId;
   state.drawer.title = cached?.derivedTitle || compactDocId(docId) || docId;
   state.drawer.text = cached?.item?.snippet || "";
   state.drawer.hitIndex = -1;
@@ -777,6 +974,7 @@ async function openDocument(docId) {
   if (docDrawerTitle) docDrawerTitle.textContent = state.drawer.title;
   if (docDrawerMeta) docDrawerMeta.textContent = cached?.scoreText ? `正在加载全文… · ${cached.scoreText}` : "正在加载全文…";
   if (docDrawerNextHit) docDrawerNextHit.hidden = true;
+  if (docDrawerPrevHit) docDrawerPrevHit.hidden = true;
   if (docDrawerBody) {
     docDrawerBody.innerHTML = '<div class="reader-loading"><div class="skeleton-line"></div><div class="skeleton-line short"></div><div class="skeleton-line"></div></div>';
   }
@@ -784,11 +982,14 @@ async function openDocument(docId) {
   if (typeof document !== "undefined" && document.body?.classList) {
     document.body.classList.add("drawer-open");
   }
+  if (docDrawerClose && typeof docDrawerClose.focus === "function") {
+    docDrawerClose.focus();
+  }
 
   try {
     const options = { headers: { Accept: "application/json" } };
     if (controller) options.signal = controller.signal;
-    const response = await fetch(docEndpoint(docId, query), options);
+    const response = await fetch(docEndpoint(docId, query, internalId, activeExpander), options);
     const data = await response.json().catch(() => null);
     if (serial !== state.drawer.serial) return;
     if (!response.ok || !data || typeof data.text !== "string") {
@@ -804,17 +1005,26 @@ async function openDocument(docId) {
     if (highlights.length) metaParts.push(`命中 ${highlights.length} 处`);
     if (cached?.scoreText) metaParts.push(cached.scoreText);
     if (docDrawerMeta) docDrawerMeta.textContent = metaParts.join(" · ");
+    const skipPrefix = derived.isDerived && !textField(data.title) ? derived.consumedEnd : 0;
     if (docDrawerBody) {
-      docDrawerBody.innerHTML = renderDocumentParagraphs(data.text, highlights);
+      docDrawerBody.innerHTML = renderDocumentParagraphs(data.text, highlights, skipPrefix);
       docDrawerBody.scrollTop = 0;
     }
     state.drawer.hitCount = highlights.length;
     state.drawer.hitIndex = -1;
     updateDrawerHitCounter();
+    if (highlights.length && Number(highlights[0]?.start || 0) > 360) {
+      stepDrawerHit(1);
+    }
   } catch (error) {
     if (serial !== state.drawer.serial || error?.name === "AbortError") return;
     const fallbackSnippet = cached?.item?.snippet || "";
-    const fallbackHighlights = Array.isArray(cached?.item?.highlights) ? cached.item.highlights : [];
+    const baseStart = Math.max(0, Number(cached?.item?.snippet_start) || 0);
+    const fallbackHighlights = Array.isArray(cached?.item?.highlights)
+      ? cached.item.highlights
+        .filter((h) => Number(h.end) > baseStart)
+        .map((h) => ({ start: Number(h.start) - baseStart, end: Number(h.end) - baseStart, kind: h.kind }))
+      : [];
     if (docDrawerMeta) docDrawerMeta.textContent = "暂无法读取全文，已展示检索摘要";
     if (docDrawerBody) {
       docDrawerBody.innerHTML = `<div class="reader-fallback-notice">未能从索引加载完整文档（${escapeHtml(error instanceof Error ? error.message : "请求失败")}），以下为检索摘要：</div>`
@@ -834,42 +1044,83 @@ function renderExpandedTerms(expanded) {
     expandedTermsBox.hidden = true;
     return;
   }
+  const srcRaw = String(expanded[0]?.src || "rm3").toLowerCase();
+  const srcLabel = srcRaw === "slm" ? "SLM · Qwen2.5-1.5B" : "RM3 伪相关反馈";
   const chips = expanded.map((item) =>
     `<span class="expanded-chip">${escapeHtml(item.term)} <em>${Number(item.w || 0).toFixed(2)}</em></span>`).join("");
-  expandedTermsBox.innerHTML = `<span class="expanded-label">扩展词 (${escapeHtml(String(expanded[0]?.src || "rm3").toUpperCase())})</span>${chips}`;
+  expandedTermsBox.innerHTML = `<span class="expanded-label">查询扩写词 (${escapeHtml(srcLabel)})</span>${chips}`;
   expandedTermsBox.hidden = false;
+}
+
+function formatServerTime(tookMs, timings) {
+  const num = Number(tookMs || 0);
+  if (num > 0) return `${num} ms`;
+  const stageSum = Object.values(timings || {}).reduce((acc, v) => acc + (Number(v) || 0), 0);
+  if (stageSum > 0.05) return `${stageSum.toFixed(1)} ms`;
+  return "0 ms";
 }
 
 function renderResponse(data, clientMs = null) {
   const routing = data.routing || {};
+  const timings = data.timings_ms || {};
   const count = Array.isArray(data.results) ? data.results.length : 0;
+  state.totalHits = Number.isInteger(routing.total_hits) ? routing.total_hits : null;
+  state.hasMore = typeof routing.has_more === "boolean" ? routing.has_more : null;
   const dataset = currentDataset();
   const prefix = dataset ? `${dataset.label} · ` : "";
   const execLabel = MODE_LABELS[routing.executed_mode] || routing.executed_mode || "";
   const execPart = execLabel ? ` · ${execLabel}` : "";
   const network = Number.isFinite(clientMs) ? `（往返 ${clientMs.toFixed(0)} ms）` : "";
-  summary.textContent = `${prefix}${count} 条结果 · 服务端 ${Number(data.took_ms || 0)} ms${network}${execPart}`;
+  const countPart = state.totalHits !== null && state.totalHits > count
+    ? `本页 ${count} 条（候选池共 ${state.totalHits} 条）`
+    : `${count} 条结果`;
+  summary.textContent = `${prefix}${countPart} · 服务端 ${formatServerTime(data.took_ms, timings)}${network}${execPart}`;
+  if (fallbackBanner) {
+    if (routing.fallback === true) {
+      fallbackBanner.textContent = "提示：当前向量检索分支暂不可达或超时，系统已按契约自动降级返回 BM25 词法结果（fallback=true）。";
+      fallbackBanner.hidden = false;
+    } else {
+      fallbackBanner.textContent = "";
+      fallbackBanner.hidden = true;
+    }
+  }
   renderExpandedTerms(data.expanded);
-  renderRouting(routing);
-  renderTimings(data.timings_ms || {});
+  renderRouting(routing, data.parsed);
+  renderTimings(timings);
   observability.hidden = false;
   renderResults(data);
   state.resultCount = count;
+  state.lastSingleRenderedQuery = state.lastQuery;
   setStatus(`检索完成，返回 ${count} 条结果`, "success");
 }
 
 function renderPagination() {
   const k = Number.parseInt(kInput.value, 10) || 10;
+  const candidateCap = Number(state.info?.retrieval?.config?.candidate_k) || 200;
   pagination.hidden = state.resultCount === 0 && state.offset === 0;
   previousPage.disabled = state.offset === 0;
-  nextPage.disabled = state.resultCount < k || (modeInput.value !== "lexical" && state.offset + k >= 200);
-  pageInfo.textContent = `第 ${Math.floor(state.offset / k) + 1} 页`;
+  const reachedCap = modeInput.value !== "lexical" && state.offset + k >= candidateCap;
+  if (state.hasMore !== null) {
+    nextPage.disabled = !state.hasMore || reachedCap;
+  } else {
+    nextPage.disabled = state.resultCount < k || reachedCap;
+  }
+  const pageNum = Math.floor(state.offset / k) + 1;
+  pageInfo.textContent = reachedCap && state.resultCount >= k
+    ? `第 ${pageNum} 页（已达候选池上限 ${candidateCap} 条）`
+    : `第 ${pageNum} 页`;
 }
 
 function renderLoading() {
   resultBox.innerHTML = Array.from({ length: 4 }, () => '<div class="skeleton-card" aria-hidden="true"></div>').join("");
   resultBox.setAttribute("aria-busy", "true");
   pagination.hidden = true;
+}
+
+function activeFusionParams(mode) {
+  if (mode !== "hybrid" && mode !== "adaptive") return {};
+  const key = fusionPresetInput?.value || "rrf_default";
+  return FUSION_PRESETS[key]?.params || {};
 }
 
 function updateUrl(push = false) {
@@ -882,10 +1133,36 @@ function updateUrl(push = false) {
   else url.searchParams.delete("q");
   url.searchParams.set("mode", modeInput.value);
   url.searchParams.set("k", kInput.value);
+  if (state.activeView === "compare") url.searchParams.set("view", "compare");
+  else url.searchParams.delete("view");
+  if (scorerInput && scorerInput.value !== "bm25") url.searchParams.set("scorer", scorerInput.value);
+  else url.searchParams.delete("scorer");
+  if (expanderInput && expanderInput.value !== "none") url.searchParams.set("expander", expanderInput.value);
+  else url.searchParams.delete("expander");
+  if (fusionPresetInput && fusionPresetInput.value !== "rrf_default") url.searchParams.set("fusion", fusionPresetInput.value);
+  else url.searchParams.delete("fusion");
   if (state.offset) url.searchParams.set("offset", String(state.offset));
   else url.searchParams.delete("offset");
   const method = push ? "pushState" : "replaceState";
-  window.history[method]({ dataset: state.dataset }, "", url);
+  window.history[method]({ dataset: state.dataset, view: state.activeView }, "", url);
+}
+
+function buildSearchPayload(query, mode, k, offset) {
+  const payload = { query, mode, k, offset };
+  if (mode === "lexical") {
+    if (scorerInput && scorerInput.value && scorerInput.value !== "bm25") {
+      payload.scorer = scorerInput.value;
+    }
+    if (expanderInput && expanderInput.value && expanderInput.value !== "none") {
+      payload.expander = expanderInput.value;
+    }
+  } else {
+    if (expanderInput && expanderInput.value === "slm") {
+      payload.expander = "slm";
+    }
+    Object.assign(payload, activeFusionParams(mode));
+  }
+  return payload;
 }
 
 async function executeSearch(offset = 0) {
@@ -913,12 +1190,9 @@ async function executeSearch(offset = 0) {
   setStatus(`正在检索${currentDataset() ? `「${currentDataset().label}」` : "…"}`);
   renderLoading();
   const started = Date.now();
+  let httpStatus = 0;
   try {
-    const payload = { query, mode: modeInput.value, k, offset };
-    if (modeInput.value === "lexical") {
-      if (scorerInput && scorerInput.value && scorerInput.value !== "bm25") payload.scorer = scorerInput.value;
-      if (expanderInput && expanderInput.value && expanderInput.value !== "none") payload.expander = expanderInput.value;
-    }
+    const payload = buildSearchPayload(query, modeInput.value, k, offset);
     const options = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -926,9 +1200,16 @@ async function executeSearch(offset = 0) {
     };
     if (controller) options.signal = controller.signal;
     const response = await fetch(datasetEndpoint("search"), options);
+    httpStatus = response.status;
     const data = await response.json().catch(() => null);
     if (serial !== state.requestSerial || requestedDataset !== state.dataset) return;
-    if (!response.ok) throw new Error(data?.error || `请求失败（HTTP ${response.status}）`);
+    if (!response.ok) {
+      const errText = data?.error ? humanizeErrorMessage(data.error, response.status) : humanizeErrorMessage("", response.status);
+      const err = new Error(errText);
+      err.status = response.status;
+      err.rawError = data?.error || "";
+      throw err;
+    }
     if (!Array.isArray(data?.results)) throw new Error("搜索响应格式无效");
     state.offset = offset;
     saveRecentQuery(query);
@@ -942,7 +1223,15 @@ async function executeSearch(offset = 0) {
     pagination.hidden = true;
     clearObservability();
     setStatus("检索失败", "failure");
-    showError(error instanceof Error ? error.message : "请求失败，请稍后重试");
+    const message = error instanceof Error ? error.message : humanizeErrorMessage("", httpStatus);
+    const rawErr = error?.rawError || "";
+    if (/dense 模式无法保证显式词法约束/.test(rawErr)) {
+      showError(message, { kind: "switch-hybrid", label: "一键切换至混合召回 (Hybrid) 重试" });
+    } else if (/显式布尔\/短语约束不支持 query expansion/.test(rawErr)) {
+      showError(message, { kind: "disable-expander", label: "关闭查询扩写并重试" });
+    } else {
+      showError(message);
+    }
   } finally {
     if (serial === state.requestSerial) {
       submitButton.disabled = false;
@@ -967,7 +1256,9 @@ async function compareAllModes() {
     : ["lexical", "dense", "hybrid", "adaptive"];
   state.lastQuery = query;
   state.activeView = "compare";
+  syncLexicalControls();
   syncModeTabs();
+  updateUrl(false);
   hideError();
   clearObservability();
   pagination.hidden = true;
@@ -980,15 +1271,21 @@ async function compareAllModes() {
   if (compareButton) compareButton.disabled = true;
   setStatus(`正在并行对比 ${modes.length} 种检索模式…`);
   comparePanel.hidden = false;
-  comparePanel.innerHTML = '<div class="compare-loading">正在并行执行各检索模式，请稍候…</div>';
+  comparePanel.innerHTML = '<div class="compare-loading">正在并行执行四模式检索对比，请稍候…</div>';
   resultBox.hidden = true;
   try {
+    const useSlm = expanderInput?.value === "slm";
     const entries = await Promise.all(modes.map(async (mode) => {
       const started = Date.now();
+      const bodyPayload = { query, mode, k: 5, offset: 0 };
+      if (useSlm) bodyPayload.expander = "slm";
+      if (mode === "hybrid" || mode === "adaptive") {
+        Object.assign(bodyPayload, activeFusionParams(mode));
+      }
       const options = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query, mode, k: 5, offset: 0 }),
+        body: JSON.stringify(bodyPayload),
       };
       if (controller) options.signal = controller.signal;
       const response = await fetch(datasetEndpoint("search"), options);
@@ -998,40 +1295,54 @@ async function compareAllModes() {
     if (serial !== state.requestSerial || requestedDataset !== state.dataset) return;
     saveRecentQuery(query);
     const source = sourceMetaFor(state.dataset);
-    const docFreq = new Map();
-    for (const entry of entries) {
-      if (entry.ok && Array.isArray(entry.data?.results)) {
-        for (const item of entry.data.results) {
-          docFreq.set(item.doc_id, (docFreq.get(item.doc_id) || 0) + 1);
-        }
-      }
-    }
+
+    // Track distinct paradigm presence (Lexical vs Dense) so Adaptive sharing Lexical doesn't mask lexical-unique hits
+    const lexDocs = new Set(
+      (entries.find((e) => e.mode === "lexical" && e.ok)?.data?.results || []).map((r) => r.doc_id),
+    );
+    const denseDocs = new Set(
+      (entries.find((e) => e.mode === "dense" && e.ok)?.data?.results || []).map((r) => r.doc_id),
+    );
+
     const cards = entries.map((entry) => {
       const label = MODE_LABELS[entry.mode] || entry.mode;
       if (!entry.ok || !Array.isArray(entry.data?.results)) {
-        const msg = entry.data?.error || `HTTP ${entry.status}`;
+        const msg = humanizeErrorMessage(entry.data?.error || "", entry.status);
         return `<article class="compare-col"><header class="compare-col-head"><div><span class="compare-mode-tag">${escapeHtml(entry.mode.toUpperCase())}</span><h3>${escapeHtml(label)}</h3></div><span class="compare-ms">不可用</span></header><p class="compare-err">${escapeHtml(msg)}</p></article>`;
       }
       const routing = entry.data.routing || {};
       const timings = entry.data.timings_ms || {};
       const scoreKind = routing.score_kind || "";
       const items = entry.data.results.map((item) => {
-        const unique = (docFreq.get(item.doc_id) || 0) === 1;
+        const inLex = lexDocs.has(item.doc_id);
+        const inDense = denseDocs.has(item.doc_id);
+        let uniqueBadge = "";
+        if (inLex && !inDense && denseDocs.size > 0) {
+          uniqueBadge = '<span class="compare-unique">词法独有</span>';
+        } else if (inDense && !inLex && lexDocs.size > 0) {
+          uniqueBadge = '<span class="compare-unique semantic">语义独有</span>';
+        }
         const derived = deriveResultTitle(item);
         const scoreText = formatScoreBadge(item.score, scoreKind);
         if (!state.resultMap.has(item.doc_id)) {
-          state.resultMap.set(item.doc_id, { item, derivedTitle: derived.text, scoreText, sourceName: source.name });
+          state.resultMap.set(item.doc_id, {
+            item,
+            internalId: Number.isInteger(item.internal_id) ? item.internal_id : null,
+            derivedTitle: derived.text,
+            scoreText,
+            sourceName: source.name,
+          });
         }
-        return `<li class="compare-item" data-open-doc="${escapeHtml(item.doc_id)}">
+        return `<li class="compare-item" data-open-doc="${escapeHtml(item.doc_id)}" data-compare-doc="${escapeHtml(item.doc_id)}">
           <div class="compare-item-top">
             <span class="compare-rank">#${item.rank}</span>
             <button type="button" class="compare-title-btn" data-open-doc="${escapeHtml(item.doc_id)}">${escapeHtml(derived.text)}</button>
-            <span class="compare-score">${Number(item.score).toFixed(4)}</span>
+            <span class="compare-score">${escapeHtml(scoreText)}</span>
           </div>
           <p class="compare-snippet">${renderCardSnippet(item, derived)}</p>
           <div class="compare-item-foot">
             <span title="${escapeHtml(item.doc_id)}">${escapeHtml(compactDocId(item.doc_id))}</span>
-            <span>${unique ? '<span class="compare-unique">独有命中</span>' : ""}<span class="compare-open-hint">阅读全文 →</span></span>
+            <span>${uniqueBadge}<span class="compare-open-hint">全文 →</span></span>
           </div>
         </li>`;
       }).join("");
@@ -1040,27 +1351,32 @@ async function compareAllModes() {
         timings.encode ? `编码 ${Number(timings.encode).toFixed(1)}` : "",
         timings.vector ? `向量 ${Number(timings.vector).toFixed(1)}` : "",
       ].filter(Boolean).join(" · ");
+      const reasonShort = REASON_LABELS[routing.reason]
+        ? REASON_LABELS[routing.reason].replace(/\s*\([^)]*\)$/, "")
+        : (routing.reason || "—");
       return `<article class="compare-col">
         <header class="compare-col-head">
           <div>
             <span class="compare-mode-tag">${escapeHtml(entry.mode.toUpperCase())}</span>
             <h3>${escapeHtml(label)}</h3>
           </div>
-          <span class="compare-ms">${Number(entry.data.took_ms || 0)} ms</span>
+          <span class="compare-ms">${formatServerTime(entry.data.took_ms, timings)}</span>
         </header>
         <div class="compare-meta">
           <span>执行: <b>${escapeHtml(MODE_LABELS[routing.executed_mode] || routing.executed_mode || entry.mode)}</b></span>
-          <span>原因: ${escapeHtml(routing.reason || "—")}</span>
+          <span title="${escapeHtml(routing.reason || "")}">${escapeHtml(reasonShort)}</span>
         </div>
         ${stageBits ? `<div class="compare-stages">${escapeHtml(stageBits)} ms</div>` : ""}
         <ol class="compare-list">${items || '<li class="compare-empty">无命中结果</li>'}</ol>
       </article>`;
     }).join("");
+    const presetLabel = FUSION_PRESETS[fusionPresetInput?.value || "rrf_default"]?.label || "等权 RRF";
+    const slmNote = useSlm ? " · 已启用 Qwen2.5 SLM 扩写" : "";
     comparePanel.innerHTML = `
       <div class="compare-toolbar">
         <div>
-          <p class="panel-label">SIDE-BY-SIDE COMPARISON</p>
-          <h2>「${escapeHtml(query)}」四模式并行对比（Top-5 · 点击任意卡片读全文）</h2>
+          <p class="panel-label">SIDE-BY-SIDE COMPARISON · ${escapeHtml(presetLabel)}${escapeHtml(slmNote)}</p>
+          <h2>「${escapeHtml(query)}」四模式并行对比（Top-5 · 悬浮联动同文档 · 点击读全文）</h2>
         </div>
         <button type="button" id="close-compare" class="page-button">返回单模式视图</button>
       </div>
@@ -1085,25 +1401,37 @@ async function search(event) {
   event.preventDefault();
   state.offset = 0;
   updateUrl(true);
-  await executeSearch(0);
+  if (state.activeView === "compare") {
+    await compareAllModes();
+  } else {
+    await executeSearch(0);
+  }
 }
 
 async function loadIndexInfo() {
   const requestedDataset = state.dataset;
+  if (state.infoController) state.infoController.abort();
+  const serial = ++state.infoSerial;
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  state.infoController = controller;
   try {
-    const response = await fetch(datasetEndpoint("info"), { headers: { Accept: "application/json" } });
+    const options = { headers: { Accept: "application/json" } };
+    if (controller) options.signal = controller.signal;
+    const response = await fetch(datasetEndpoint("info"), options);
     if (!response.ok) throw new Error("index info unavailable");
     const data = await response.json();
-    if (requestedDataset !== state.dataset) return;
+    if (serial !== state.infoSerial || requestedDataset !== state.dataset) return;
     state.info = data;
     indexSummary.textContent = indexSummaryText(data);
     identityFactsBox.innerHTML = renderIdentityFacts(data);
     indexDetails.hidden = false;
-  } catch (_) {
-    if (requestedDataset !== state.dataset) return;
+  } catch (err) {
+    if (err?.name === "AbortError" || serial !== state.infoSerial || requestedDataset !== state.dataset) return;
     indexSummary.textContent = "索引信息暂不可用";
     identityFactsBox.innerHTML = "";
     indexDetails.hidden = true;
+  } finally {
+    if (serial === state.infoSerial) state.infoController = null;
   }
 }
 
@@ -1113,6 +1441,22 @@ function scaleLabel(nDocs) {
   return String(nDocs);
 }
 
+function renderDomainHint(datasetId) {
+  if (!domainHintBox) return;
+  const rec = DOMAIN_RECOMMENDATIONS[datasetId];
+  if (!rec) {
+    domainHintBox.innerHTML = "";
+    domainHintBox.hidden = true;
+    return;
+  }
+  domainHintBox.innerHTML = `<span>${escapeHtml(rec.summary)}</span>`
+    + `<span class="domain-hint-actions">`
+    + `<button type="button" class="hint-action-btn" data-apply-domain="${escapeHtml(datasetId)}">${escapeHtml(rec.preset.label)}</button>`
+    + `<button type="button" class="hint-action-btn" data-open-compare="1">四模式同题对比</button>`
+    + `</span>`;
+  domainHintBox.hidden = false;
+}
+
 function renderCatalog() {
   if (!state.catalog.length) {
     datasetPicker.innerHTML = '<span class="dataset-loading">数据源目录暂不可用</span>';
@@ -1120,16 +1464,30 @@ function renderCatalog() {
   }
   datasetPicker.innerHTML = state.catalog.map((dataset) => {
     const selected = dataset.id === state.dataset;
+    const up = state.upstreams?.[dataset.id];
+    const healthDot = up && up.ok === false ? " · 后端离线" : "";
     return `<button type="button" class="dataset-card${selected ? " selected" : ""}" data-dataset="${escapeHtml(dataset.id)}" aria-pressed="${selected}">
       <span class="dataset-card-top"><span class="dataset-name">${escapeHtml(dataset.label)}</span><span class="dataset-scale">${escapeHtml(scaleLabel(dataset.n_docs))}</span></span>
       <span class="dataset-card-description">${escapeHtml(dataset.description)}</span>
-      <span class="dataset-card-meta">${Number(dataset.n_docs).toLocaleString("zh-CN")} 篇 · ${dataset.modes.length} 种模式</span>
+      <span class="dataset-card-meta">${Number(dataset.n_docs).toLocaleString("zh-CN")} 篇 · ${dataset.modes.length} 种模式${escapeHtml(healthDot)}</span>
     </button>`;
   }).join("");
   const selected = currentDataset();
   datasetDescription.textContent = selected ? selected.description : "请选择数据源";
-  exampleQueries.innerHTML = selected ? '<span class="example-label">试试</span>' + selected.examples.map((example) =>
-    `<button type="button" class="example-query" data-example="${escapeHtml(example)}">${escapeHtml(example)}</button>`).join("") : "";
+  if (selected) {
+    const rec = DOMAIN_RECOMMENDATIONS[selected.id];
+    const syntaxBtn = rec?.syntaxExample
+      ? `<button type="button" class="example-query syntax-chip" data-example="${escapeHtml(rec.syntaxExample)}" title="显式布尔/短语硬约束语法示例">${escapeHtml(rec.syntaxExample)}</button>`
+      : "";
+    exampleQueries.innerHTML = '<span class="example-label">试试</span>'
+      + selected.examples.map((example) =>
+        `<button type="button" class="example-query" data-example="${escapeHtml(example)}">${escapeHtml(example)}</button>`).join("")
+      + syntaxBtn;
+    renderDomainHint(selected.id);
+  } else {
+    exampleQueries.innerHTML = "";
+    renderDomainHint("");
+  }
   const supported = new Set(selected ? selected.modes : ["lexical"]);
   Array.from(modeInput.options).forEach((option) => { option.disabled = !supported.has(option.value); });
   if (!supported.has(modeInput.value)) modeInput.value = supported.has("adaptive") ? "adaptive" : "lexical";
@@ -1138,8 +1496,9 @@ function renderCatalog() {
   if (compareButton) compareButton.disabled = supported.size < 2;
 }
 
-async function selectDataset(datasetId, { initial = false, runQuery = false, offset = 0 } = {}) {
+async function selectDataset(datasetId, { initial = false, runQuery = false, offset = 0, keepView = false, pushHistory = false } = {}) {
   if (!state.catalog.some((dataset) => dataset.id === datasetId)) return;
+  const preserveCompare = keepView && state.activeView === "compare";
   closeDocumentDrawer();
   if (state.controller) state.controller.abort();
   state.requestSerial += 1;
@@ -1148,20 +1507,39 @@ async function selectDataset(datasetId, { initial = false, runQuery = false, off
   state.dataset = datasetId;
   state.offset = 0;
   state.resultCount = 0;
+  state.totalHits = null;
+  state.hasMore = null;
   state.info = null;
+  state.lastSingleRenderedQuery = "";
   state.resultMap.clear();
   renderCatalog();
   clearObservability();
-  clearCompare();
-  resultBox.hidden = false;
+  if (!preserveCompare) {
+    clearCompare();
+  }
   hideError();
   pagination.hidden = true;
   resultBox.setAttribute("aria-busy", "false");
-  resultBox.innerHTML = `<div class="empty-state"><span class="empty-index">READY</span><h2>已选择 ${escapeHtml(currentDataset().label)}</h2><p>输入问题或点击上方示例开始检索，点击结果即可展开高亮全文。</p></div>`;
   setStatus(initial ? "" : `已切换到 ${currentDataset().label}`);
-  updateUrl(false);
-  await loadIndexInfo();
-  if (runQuery && queryInput.value.trim()) await executeSearch(offset);
+  updateUrl(pushHistory);
+
+  const shouldRun = runQuery && Boolean(queryInput.value.trim());
+  if (!shouldRun) {
+    resultBox.hidden = false;
+    resultBox.innerHTML = `<div class="empty-state"><span class="empty-index">READY</span><h2>已选择 ${escapeHtml(currentDataset().label)}</h2><p>输入问题或点击上方示例开始检索，点击结果即可展开高亮全文。</p></div>`;
+    await loadIndexInfo();
+    return;
+  }
+  // Fire index info in parallel without blocking active query execution or flashing READY state
+  const infoPromise = loadIndexInfo();
+  if (preserveCompare || state.requestedView === "compare") {
+    state.requestedView = "search";
+    await compareAllModes();
+  } else {
+    resultBox.hidden = false;
+    await executeSearch(offset);
+  }
+  await infoPromise;
 }
 
 async function loadCatalog() {
@@ -1172,7 +1550,12 @@ async function loadCatalog() {
   state.catalog = data.datasets;
   const requested = typeof window === "undefined" ? "" : new URL(window.location.href).searchParams.get("dataset");
   const selected = state.catalog.some((row) => row.id === requested) ? requested : data.default_dataset;
-  await selectDataset(selected, { initial: true, runQuery: Boolean(queryInput.value.trim()), offset: state.requestedOffset });
+  await selectDataset(selected, {
+    initial: true,
+    runQuery: Boolean(queryInput.value.trim()),
+    offset: state.requestedOffset,
+    keepView: state.requestedView === "compare",
+  });
 }
 
 function setServiceState(kind, text) {
@@ -1184,6 +1567,21 @@ async function checkGateway() {
   try {
     const response = await fetch("/gateway/health");
     if (!response.ok) throw new Error("offline");
+    const data = await response.json().catch(() => ({}));
+    if (data && typeof data.upstreams === "object" && data.upstreams) {
+      state.upstreams = data.upstreams;
+      const entries = Object.values(data.upstreams);
+      const okCount = entries.filter((u) => u && u.ok).length;
+      if (entries.length > 0 && okCount === 0) {
+        setServiceState("offline", "检索后端离线");
+      } else if (entries.length > 0 && okCount < entries.length) {
+        setServiceState("degraded", `部分在线 (${okCount}/${entries.length})`);
+      } else {
+        setServiceState("online", "检索服务在线");
+      }
+      if (state.catalog.length) renderCatalog();
+      return;
+    }
     setServiceState("online", "检索服务在线");
   } catch (_) {
     setServiceState("offline", "检索服务离线");
@@ -1195,13 +1593,32 @@ function applyLocation() {
   const params = new URL(window.location.href).searchParams;
   const query = params.get("q") || "";
   queryInput.value = query;
-  if (["lexical", "dense", "hybrid", "adaptive"].includes(params.get("mode"))) modeInput.value = params.get("mode");
+  if (["lexical", "dense", "hybrid", "adaptive"].includes(params.get("mode"))) {
+    modeInput.value = params.get("mode");
+  }
+  if (scorerInput && ["bm25", "tfidf"].includes(params.get("scorer"))) {
+    scorerInput.value = params.get("scorer");
+  } else if (scorerInput) {
+    scorerInput.value = "bm25";
+  }
+  if (expanderInput && ["none", "rm3", "slm"].includes(params.get("expander"))) {
+    expanderInput.value = params.get("expander");
+  } else if (expanderInput) {
+    expanderInput.value = "none";
+  }
+  if (fusionPresetInput && params.get("fusion") && FUSION_PRESETS[params.get("fusion")]) {
+    fusionPresetInput.value = params.get("fusion");
+  } else if (fusionPresetInput) {
+    fusionPresetInput.value = "rrf_default";
+  }
+  state.requestedView = params.get("view") === "compare" ? "compare" : "search";
+  state.activeView = state.requestedView;
   if (["10", "20", "50"].includes(params.get("k"))) kInput.value = params.get("k");
   const parsedOffset = Number.parseInt(params.get("offset") || "0", 10);
   state.requestedOffset = Number.isInteger(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
   syncLexicalControls();
   syncModeTabs();
-  return { query, offset: state.requestedOffset };
+  return { query, offset: state.requestedOffset, view: state.requestedView };
 }
 
 async function copySearchUrl() {
@@ -1213,12 +1630,14 @@ async function copySearchUrl() {
   } catch (_) {
     copyUrlButton.textContent = "复制失败";
   }
-  setTimeout(() => { copyUrlButton.textContent = original; }, 1600);
+  safeDelay(() => { copyUrlButton.textContent = original; }, 1600);
 }
 
 function changePage(direction) {
   const k = Number.parseInt(kInput.value, 10) || 10;
   const offset = Math.max(0, state.offset + direction * k);
+  state.offset = offset;
+  updateUrl(true);
   return executeSearch(offset).then(() => {
     if (typeof resultBox.scrollIntoView === "function") resultBox.scrollIntoView({ behavior: "smooth", block: "start" });
   });
@@ -1257,6 +1676,8 @@ async function loadBenchmarks() {
 
 function selectModeTab(mode) {
   if (mode === "compare") {
+    state.activeView = "compare";
+    updateUrl(true);
     compareAllModes();
     return;
   }
@@ -1268,17 +1689,27 @@ function selectModeTab(mode) {
   state.offset = 0;
   syncLexicalControls();
   syncModeTabs();
-  updateUrl(false);
+  updateUrl(true);
   if (queryInput.value.trim()) {
     executeSearch(0);
   }
+}
+
+function sanitizeFollowupQuery(rawTitle) {
+  return String(rawTitle || "")
+    .replace(/…+$/g, "")
+    .replace(/["()（）\\]/g, " ")
+    .replace(/\b(?:and|or|not)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 async function initialize() {
   applyLocation();
   renderRecentQueries();
   setServiceState("", "正在连接");
-  await Promise.all([checkGateway(), loadBenchmarks()]);
+  // Launch all 3 startup fetches concurrently to eliminate network waterfall
+  const bgTasks = Promise.all([checkGateway(), loadBenchmarks()]);
   try {
     await loadCatalog();
   } catch (_) {
@@ -1287,6 +1718,7 @@ async function initialize() {
     indexSummary.textContent = "索引信息暂不可用";
     showError("数据源目录暂时不可用，请稍后刷新页面。检索服务恢复后可继续使用。");
   }
+  await bgTasks;
 }
 
 form.addEventListener("submit", search);
@@ -1299,13 +1731,75 @@ datasetPicker.addEventListener("click", (event) => {
   const button = event.target?.closest?.("[data-dataset]");
   if (button && button.getAttribute("data-dataset") !== state.dataset) {
     const hasQuery = Boolean(queryInput.value.trim());
-    selectDataset(button.getAttribute("data-dataset"), { runQuery: hasQuery, offset: 0 });
+    selectDataset(button.getAttribute("data-dataset"), {
+      runQuery: hasQuery,
+      offset: 0,
+      keepView: true,
+      pushHistory: true,
+    });
   }
 });
+if (domainHintBox) {
+  domainHintBox.addEventListener("click", (event) => {
+    const applyBtn = event.target?.closest?.("[data-apply-domain]");
+    if (applyBtn) {
+      const dsId = applyBtn.getAttribute("data-apply-domain") || "";
+      const rec = DOMAIN_RECOMMENDATIONS[dsId]?.preset;
+      if (!rec) return;
+      modeInput.value = rec.mode;
+      if (fusionPresetInput && FUSION_PRESETS[rec.fusionPreset]) fusionPresetInput.value = rec.fusionPreset;
+      if (expanderInput) expanderInput.value = rec.expander;
+      state.activeView = "search";
+      state.offset = 0;
+      syncLexicalControls();
+      syncModeTabs();
+      if (!queryInput.value.trim()) {
+        const ex = currentDataset()?.examples?.[0] || "";
+        if (ex) queryInput.value = ex;
+      }
+      updateUrl(true);
+      if (queryInput.value.trim()) executeSearch(0);
+      return;
+    }
+    if (event.target?.closest?.("[data-open-compare]")) {
+      if (!queryInput.value.trim()) {
+        const ex = currentDataset()?.examples?.[0] || "";
+        if (ex) queryInput.value = ex;
+      }
+      updateUrl(true);
+      compareAllModes();
+    }
+  });
+}
+if (errorBox) {
+  errorBox.addEventListener("click", (event) => {
+    const actionBtn = event.target?.closest?.("[data-error-action]");
+    if (!actionBtn) return;
+    const kind = actionBtn.getAttribute("data-error-action");
+    if (kind === "switch-hybrid") {
+      modeInput.value = "hybrid";
+      syncLexicalControls();
+      syncModeTabs();
+      updateUrl(true);
+      executeSearch(0);
+    } else if (kind === "disable-expander") {
+      if (expanderInput) expanderInput.value = "none";
+      updateUrl(true);
+      executeSearch(0);
+    }
+  });
+}
 exampleQueries.addEventListener("click", (event) => {
   const button = event.target?.closest?.("[data-example]");
   if (!button) return;
-  queryInput.value = button.getAttribute("data-example") || "";
+  const exText = button.getAttribute("data-example") || "";
+  queryInput.value = exText;
+  if (button.classList?.contains?.("syntax-chip")) {
+    if (modeInput.value === "dense") modeInput.value = "hybrid";
+    if (expanderInput && expanderInput.value !== "none") expanderInput.value = "none";
+    syncLexicalControls();
+    syncModeTabs();
+  }
   state.offset = 0;
   updateUrl(true);
   if (state.activeView === "compare") compareAllModes();
@@ -1322,7 +1816,8 @@ if (recentQueriesBox) {
     queryInput.value = chip.getAttribute("data-recent") || "";
     state.offset = 0;
     updateUrl(true);
-    executeSearch(0);
+    if (state.activeView === "compare") compareAllModes();
+    else executeSearch(0);
   });
 }
 if (modeTabs) {
@@ -1330,6 +1825,17 @@ if (modeTabs) {
     const tab = event.target?.closest?.("[data-mode-tab]");
     if (!tab || tab.disabled) return;
     selectModeTab(tab.getAttribute("data-mode-tab"));
+  });
+  modeTabs.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    const tabs = Array.from(modeTabs.querySelectorAll("[data-mode-tab]")).filter((t) => !t.disabled);
+    if (!tabs.length) return;
+    const idx = tabs.indexOf(event.target);
+    if (idx < 0) return;
+    event.preventDefault();
+    const next = tabs[(idx + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+    next.focus();
+    selectModeTab(next.getAttribute("data-mode-tab"));
   });
 }
 if (toggleTraceButton) {
@@ -1351,15 +1857,14 @@ resultBox.addEventListener("click", (event) => {
   }
   const openBtn = event.target?.closest?.("[data-open-doc]");
   if (openBtn) {
-    openDocument(openBtn.getAttribute("data-open-doc"));
+    openDocument(openBtn.getAttribute("data-open-doc"), openBtn);
     return;
   }
-  // Allow clicking anywhere on a result card (unless the user is selecting text)
   const selection = typeof window !== "undefined" && typeof window.getSelection === "function"
     ? String(window.getSelection() || "") : "";
   if (selection.trim()) return;
   const card = event.target?.closest?.("[data-card-doc]");
-  if (card) openDocument(card.getAttribute("data-card-doc"));
+  if (card) openDocument(card.getAttribute("data-card-doc"), card.querySelector?.(".result-title-btn") || card);
 });
 previousPage.addEventListener("click", () => changePage(-1));
 nextPage.addEventListener("click", () => changePage(1));
@@ -1367,36 +1872,67 @@ copyUrlButton.addEventListener("click", copySearchUrl);
 modeInput.addEventListener("change", () => {
   syncLexicalControls();
   syncModeTabs();
-  updateUrl(false);
+  updateUrl(true);
+  if (queryInput.value.trim()) executeSearch(0);
 });
 if (scorerInput) scorerInput.addEventListener("change", () => {
-  updateUrl(false);
-  if (queryInput.value.trim() && modeInput.value === "lexical") executeSearch(0);
+  updateUrl(true);
+  if (queryInput.value.trim() && modeInput.value === "lexical" && state.activeView === "search") executeSearch(0);
 });
 if (expanderInput) expanderInput.addEventListener("change", () => {
-  updateUrl(false);
-  if (queryInput.value.trim() && modeInput.value === "lexical") executeSearch(0);
+  updateUrl(true);
+  if (!queryInput.value.trim()) return;
+  if (state.activeView === "compare") compareAllModes();
+  else executeSearch(0);
+});
+if (fusionPresetInput) fusionPresetInput.addEventListener("change", () => {
+  updateUrl(true);
+  if (!queryInput.value.trim()) return;
+  if (state.activeView === "compare") compareAllModes();
+  else if (modeInput.value === "hybrid" || modeInput.value === "adaptive") executeSearch(0);
 });
 if (comparePanel) {
   comparePanel.addEventListener("click", (event) => {
     if (event.target?.closest?.("#close-compare")) {
       clearCompare();
       resultBox.hidden = false;
+      updateUrl(true);
+      const q = queryInput.value.trim();
+      if (q && (q !== state.lastSingleRenderedQuery || observability.hidden)) {
+        executeSearch(state.offset);
+      }
       return;
     }
     const openEl = event.target?.closest?.("[data-open-doc]");
-    if (openEl) openDocument(openEl.getAttribute("data-open-doc"));
+    if (openEl) openDocument(openEl.getAttribute("data-open-doc"), openEl);
+  });
+  comparePanel.addEventListener("mouseover", (event) => {
+    const item = event.target?.closest?.("[data-compare-doc]");
+    const hoverId = item ? item.getAttribute("data-compare-doc") : "";
+    if (typeof comparePanel.querySelectorAll !== "function") return;
+    comparePanel.querySelectorAll("[data-compare-doc]").forEach((el) => {
+      if (el.classList) {
+        el.classList.toggle("is-peer-hovered", Boolean(hoverId) && el.getAttribute("data-compare-doc") === hoverId);
+      }
+    });
+  });
+  comparePanel.addEventListener("mouseleave", () => {
+    if (typeof comparePanel.querySelectorAll !== "function") return;
+    comparePanel.querySelectorAll("[data-compare-doc]").forEach((el) => {
+      if (el.classList) el.classList.remove("is-peer-hovered");
+    });
   });
 }
 kInput.addEventListener("change", () => {
   state.offset = 0;
-  updateUrl(false);
+  updateUrl(true);
   if (queryInput.value.trim() && state.activeView === "search") executeSearch(0);
 });
 
 if (docDrawerBackdrop) docDrawerBackdrop.addEventListener("click", closeDocumentDrawer);
 if (docDrawerClose) docDrawerClose.addEventListener("click", closeDocumentDrawer);
 if (docDrawerCloseFoot) docDrawerCloseFoot.addEventListener("click", closeDocumentDrawer);
+if (docDrawerPrevHit) docDrawerPrevHit.addEventListener("click", jumpToPrevHit);
 if (docDrawerNextHit) docDrawerNextHit.addEventListener("click", jumpToNextHit);
 if (docDrawerCopyId) {
   docDrawerCopyId.addEventListener("click", () => {
@@ -1418,13 +1954,14 @@ if (docDrawerCopy) {
 }
 if (docDrawerResearch) {
   docDrawerResearch.addEventListener("click", () => {
-    const nextQuery = state.drawer.title.replace(/…$/, "").trim();
+    const nextQuery = sanitizeFollowupQuery(state.drawer.title);
     if (!nextQuery) return;
     closeDocumentDrawer();
     queryInput.value = nextQuery;
     state.offset = 0;
     updateUrl(true);
-    executeSearch(0);
+    if (state.activeView === "compare") compareAllModes();
+    else executeSearch(0);
   });
 }
 
@@ -1432,16 +1969,49 @@ if (typeof window !== "undefined") {
   window.addEventListener("popstate", () => {
     const location = applyLocation();
     const requested = new URL(window.location.href).searchParams.get("dataset");
+    const hasQuery = Boolean(queryInput.value.trim());
     if (requested && requested !== state.dataset && state.catalog.some((row) => row.id === requested)) {
-      selectDataset(requested, { runQuery: true, offset: location.offset });
-    } else if (queryInput.value.trim()) {
-      executeSearch(location.offset);
+      selectDataset(requested, {
+        runQuery: hasQuery,
+        offset: location.offset,
+        keepView: location.view === "compare",
+      });
+    } else if (hasQuery) {
+      if (location.view === "compare") compareAllModes();
+      else executeSearch(location.offset);
+    } else {
+      clearObservability();
+      clearCompare();
+      hideError();
+      pagination.hidden = true;
+      resultBox.hidden = false;
+      const dsLabel = currentDataset()?.label || "数据源";
+      resultBox.innerHTML = `<div class="empty-state"><span class="empty-index">READY</span><h2>已选择 ${escapeHtml(dsLabel)}</h2><p>输入问题或点击上方示例开始检索，点击结果即可展开高亮全文。</p></div>`;
     }
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && docDrawer && !docDrawer.hidden) {
-      event.preventDefault();
-      closeDocumentDrawer();
+    if (docDrawer && !docDrawer.hidden) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeDocumentDrawer();
+        return;
+      }
+      if (event.key === "Tab" && typeof docDrawer.querySelectorAll === "function") {
+        const focusables = Array.from(
+          docDrawer.querySelectorAll('button:not([hidden]):not([disabled]), [href], [tabindex]:not([tabindex="-1"])'),
+        );
+        if (focusables.length) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
+      }
       return;
     }
     const tag = event.target?.tagName?.toLowerCase();

@@ -3,44 +3,47 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="面向中文新闻与八百万篇 DuReader 语料的 BM25、向量和混合搜索引擎">
-    <title>知海 · 中文搜索引擎与检索实验室</title>
-    <link rel="stylesheet" href="/static/style.css?v=2">
+    <meta name="description" content="面向自爬新闻与八百万篇 DuReader 语料的 BM25、BGE 向量、非对称融合、SLM 查询扩写与自适应路由中文搜索引擎">
+    <title>知海 · 中文自适应混合搜索引擎与检索实验室</title>
+    <link rel="stylesheet" href="/static/style.css?v=3">
   </head>
   <body>
     <a class="skip-link" href="#search">跳到搜索</a>
     <header class="site-header">
-      <a class="brand" href="/" aria-label="知海首页">
-        <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
-          <path d="M5 8.5h17a6 6 0 0 1 6 6v13H11a6 6 0 0 1-6-6z" fill="currentColor" opacity=".16"/>
-          <path d="M8 5h17a3 3 0 0 1 3 3v19H12a4 4 0 0 1-4-4z" fill="none" stroke="currentColor" stroke-width="2"/>
-          <path d="M13 11h10M13 16h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-          <circle cx="25" cy="25" r="6" fill="#f7f8f4" stroke="currentColor" stroke-width="2"/>
-          <path d="m29.5 29.5 4 4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
-        </svg>
-        <span>知海<span class="brand-dot">.</span></span>
-        <span class="brand-lab">中文搜索引擎</span>
-      </a>
-      <nav class="nav-links" aria-label="页面导航">
-        <a href="#search">检索</a>
-        <a href="#performance">性能实测</a>
-        <a href="#architecture">系统架构</a>
-      </nav>
-      <span id="service-state" class="service-state"><span class="status-dot"></span>正在连接</span>
+      <div class="site-header-inner shell">
+        <a class="brand" href="/" aria-label="知海首页">
+          <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
+            <path d="M5 8.5h17a6 6 0 0 1 6 6v13H11a6 6 0 0 1-6-6z" fill="currentColor" opacity=".16"/>
+            <path d="M8 5h17a3 3 0 0 1 3 3v19H12a4 4 0 0 1-4-4z" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M13 11h10M13 16h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="25" cy="25" r="6" fill="#f7f8f4" stroke="currentColor" stroke-width="2"/>
+            <path d="m29.5 29.5 4 4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <span>知海<span class="brand-dot">.</span></span>
+          <span class="brand-lab">中文混合检索实验室</span>
+        </a>
+        <nav class="nav-links" aria-label="页面导航">
+          <a href="#search">检索工作台</a>
+          <a href="#performance">消融与性能</a>
+          <a href="#architecture">系统架构</a>
+          <a href="https://github.com/ShwStone/NLP-SearchEngine" target="_blank" rel="noopener noreferrer">开源仓库 ↗</a>
+        </nav>
+        <span id="service-state" class="service-state" role="status" aria-live="polite"><span class="status-dot"></span>正在连接</span>
+      </div>
     </header>
 
     <main>
       <section class="hero shell">
         <div class="hero-row">
           <div>
-            <p class="eyebrow">CHINESE HYBRID SEARCH ENGINE</p>
+            <p class="eyebrow">CHINESE ADAPTIVE HYBRID SEARCH ENGINE</p>
             <h1>从两万到八百万，<span>让好答案浮上来。</span></h1>
-            <p class="hero-copy">支持 BM25 词法、BGE 语义向量、RRF 混合召回与智能自适应路由，点击任意结果即可阅读高亮全文。</p>
+            <p class="hero-copy">覆盖 BM25 词法、BGE 稠密向量、非对称 RRF / Min-Max 融合、Qwen2.5-1.5B 查询扩写与自适应路由；支持四模式同题并行对比与动态上下文全文阅读。</p>
           </div>
           <div class="hero-stats" aria-label="系统能力">
-            <span><strong>3</strong> 套数据源</span>
+            <span><strong>3</strong> 套双索引库</span>
             <span><strong>8.1M</strong> 最大语料</span>
-            <span><strong>4</strong> 种检索模式</span>
+            <span><strong>SLM</strong> 实时扩写</span>
           </div>
         </div>
       </section>
@@ -51,6 +54,7 @@
             <span class="dataset-loading">正在加载数据源</span>
           </div>
           <p id="dataset-description" class="dataset-description sr-only">正在读取数据源…</p>
+          <div id="domain-hint" class="domain-hint" hidden></div>
         </div>
 
         <form id="search-form" class="search-panel">
@@ -58,7 +62,7 @@
           <div class="query-row">
             <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             <input id="query" name="query" type="search" autocomplete="off"
-                   placeholder="输入中文问题、关键词、引号短语或 AND / OR / NOT，按 Enter 检索" required>
+                   placeholder="输入中文问题、关键词、双引号短语或 AND / OR / NOT，按 Enter 检索" required>
             <kbd class="keyboard-hint" title="按 / 键聚焦搜索框">/</kbd>
             <button id="submit" type="submit"><span>搜索</span><span aria-hidden="true">→</span></button>
           </div>
@@ -73,7 +77,7 @@
             </div>
             <div class="controls">
               <label class="sr-only" for="mode">检索模式
-                <select id="mode" name="mode">
+                <select id="mode" name="mode" tabindex="-1" aria-hidden="true">
                   <option value="adaptive" selected>自适应 · Adaptive</option>
                   <option value="lexical">词法检索 · BM25</option>
                   <option value="hybrid">混合召回 · Hybrid</option>
@@ -87,13 +91,25 @@
                     <option value="tfidf">TF-IDF</option>
                   </select>
                 </label>
-                <label for="expander">扩展
-                  <select id="expander" name="expander">
-                    <option value="none">关闭</option>
-                    <option value="rm3">RM3</option>
+              </span>
+              <span id="fusion-options" class="fusion-options">
+                <label for="fusion-preset" title="选择双路融合公式与非对称权重（对混合召回、自适应触发向量及四模式对比生效）">融合
+                  <select id="fusion-preset" name="fusion_preset">
+                    <option value="rrf_default">等权 RRF (1:1, c=60)</option>
+                    <option value="rrf_c10">紧凑 RRF (1:1, c=10)</option>
+                    <option value="rrf_qa">偏语义 RRF (w=3.0, c=10)</option>
+                    <option value="minmax_news">偏词法 Min-Max (α=0.25)</option>
+                    <option value="minmax_qa">偏语义 Min-Max (α=0.75)</option>
                   </select>
                 </label>
               </span>
+              <label for="expander" title="查询扩写：SLM 支持全模式实时扩写，RM3 适用于词法检索">扩写
+                <select id="expander" name="expander">
+                  <option value="none">关闭</option>
+                  <option value="slm">SLM (Qwen2.5)</option>
+                  <option value="rm3">RM3 反馈</option>
+                </select>
+              </label>
               <label for="k">每页
                 <select id="k" name="k">
                   <option value="10">10 条</option>
@@ -122,14 +138,15 @@
             </div>
             <button type="button" id="toggle-trace" class="trace-toggle" aria-expanded="false" aria-controls="trace-details">路由与耗时详情 ▾</button>
           </div>
+          <div id="fallback-banner" class="fallback-banner" role="status" hidden></div>
           <div id="expanded-terms" class="expanded-terms" hidden></div>
           <div id="trace-details" class="trace-details" hidden>
             <div>
-              <h3>路由与执行</h3>
+              <h3>路由特征、查询解析与融合参数</h3>
               <dl id="routing" class="facts"></dl>
             </div>
             <div>
-              <h3>服务端阶段耗时</h3>
+              <h3>服务端阶段耗时分解</h3>
               <div id="timings" class="timings"></div>
             </div>
           </div>
@@ -141,7 +158,7 @@
           <div class="empty-state">
             <span class="empty-index">READY</span>
             <h2>选一个示例，或写下你的问题</h2>
-            <p>支持点击任意检索结果直接展开完整正文与关键词定位。</p>
+            <p>支持点击任意检索结果直接展开完整正文与关键词定位，或点击「四模式对比」直观观察词法与语义互补。</p>
           </div>
         </section>
         <nav id="pagination" class="pagination" aria-label="搜索结果分页" hidden>
@@ -153,7 +170,7 @@
 
       <section class="identity-section shell">
         <details id="index-identity" class="index-identity" hidden>
-          <summary>查看当前索引身份与检索参数<span>INDEX MANIFEST</span></summary>
+          <summary>查看当前索引身份与检索契约参数<span>INDEX MANIFEST</span></summary>
           <p id="index-summary" class="index-summary" aria-live="polite">正在读取索引信息…</p>
           <dl id="identity-facts" class="facts identity-facts"></dl>
         </details>
@@ -163,15 +180,15 @@
         <div class="shell">
           <div class="section-heading performance-heading">
             <div>
-              <p class="section-number">02 / EXPERIMENTS & PERFORMANCE</p>
-              <h2>检索质量与八百万级性能实测</h2>
+              <p class="section-number">02 / EXPERIMENTS &amp; ABLATIONS</p>
+              <h2>多规模检索质量、消融与八百万级性能实测</h2>
             </div>
-            <p>跨三套语料规模的系统评测：在线 15.9× 延迟优化、多模式质量对照、SLM/RM3 消融与 CE 预算路由。</p>
+            <p>跨 20k 新闻、100k 问答与 8.1M 全集的系统评测：领域主导权反转、无泄漏非对称融合、SLM 查询扩写与 15.9× 在线加速。</p>
           </div>
           <div id="benchmark-content" class="benchmark-content">
             <p class="benchmark-placeholder">正在读取本机实测摘要…</p>
           </div>
-          <p class="performance-note">完整参数、逐查询结果与实验边界随项目实验文档交付。</p>
+          <p class="performance-note">完整实验设计、统计检验与复现脚本随开源仓库发布。</p>
         </div>
       </section>
 
@@ -179,14 +196,14 @@
         <div class="section-heading">
           <div>
             <p class="section-number">03 / ARCHITECTURE</p>
-            <h2>轻量网站，完整检索链路</h2>
+            <h2>契约驱动架构，边缘到本机全链路闭环</h2>
           </div>
-          <p>前端静态部署在阿里云，数据与模型留在本机，公网无需接触数据库。</p>
+          <p>阿里云边缘 HTTPS 前端与限流反代，经自愈 SSH 反向隧道连接本机多数据集网关、双索引与 GPU 扩写服务。</p>
         </div>
         <div class="architecture-grid">
-          <article><span>01</span><h3>静态前端</h3><p>原生 JavaScript、全文阅读抽屉、可分享查询链接，由 Nginx 提供 HTTPS 与限流。</p></article>
-          <article><span>02</span><h3>多数据集网关</h3><p>按数据源转发检索与全文读取请求，统一错误语义，各索引进程相互隔离。</p></article>
-          <article><span>03</span><h3>本机检索集群</h3><p>Compact 倒排索引、NumPy 热路径、BGE 编码器与 Qdrant HNSW 协同工作。</p></article>
+          <article><span>01</span><h3>边缘静态前端与网关</h3><p>原生无框架 UI、四模式同题并排对比、可分享完整实验状态链接与实时上游健康监测。</p></article>
+          <article><span>02</span><h3>手写压缩倒排与向量对齐</h3><p>8.1M 规模流式构建与十片归并（compact-packed-v1），与固定版 BGE-small-zh-v1.5 Qdrant HNSW 严格 SHA-256 指纹对齐。</p></article>
+          <article><span>03</span><h3>自适应路由与查询扩写</h3><p>支持规则/特征透明路由、非对称加权 RRF 与保序 Min-Max 融合，以及 RTX 3090 本地 Qwen2.5-1.5B 实时同义扩写。</p></article>
         </div>
       </section>
     </main>
@@ -206,7 +223,10 @@
           <h2 id="doc-drawer-title" class="doc-drawer-title"></h2>
           <div class="doc-drawer-toolbar">
             <span id="doc-drawer-meta" class="doc-drawer-meta"></span>
-            <button type="button" id="doc-drawer-next-hit" class="drawer-hit-btn" hidden>下一处命中 ↓</button>
+            <div class="drawer-hit-nav">
+              <button type="button" id="doc-drawer-prev-hit" class="drawer-hit-btn" hidden>↑ 上一处</button>
+              <button type="button" id="doc-drawer-next-hit" class="drawer-hit-btn" hidden>下一处命中 ↓</button>
+            </div>
           </div>
         </header>
         <div id="doc-drawer-body" class="doc-drawer-body"></div>
@@ -219,9 +239,9 @@
     </div>
 
     <footer class="site-footer shell">
-      <span>知海 · NLP 课程大作业</span>
-      <span>BM25 / BGE / Qdrant / RRF</span>
+      <span>知海 · NLP 课程大作业（石皓文 · 张恩瑞 · 许程 · 杜鹏宇）</span>
+      <span><a href="https://github.com/ShwStone/NLP-SearchEngine" target="_blank" rel="noopener noreferrer">GitHub 源码与 LaTeX 论文报告 ↗</a> · BM25 / BGE / Qdrant / Qwen2.5</span>
     </footer>
-    <script type="module" src="/static/app.js?v=2"></script>
+    <script type="module" src="/static/app.js?v=3"></script>
   </body>
 </html>

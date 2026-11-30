@@ -2,7 +2,7 @@
 
 基于 **BM25 + 向量数据库 + 两阶段 Router** 的中文自适应混合搜索引擎（NLP 大作业）。离线构建 BM25 与向量数据库，在线按需触发向量检索，用 RRF 融合排名。
 
-- [论文格式结题报告 PDF](paper/report.pdf)（[Typst 源码](paper/report.typ)） / [报告精简摘要](REPORT.md)
+- [论文格式结题报告 PDF](paper/report.pdf)（[LaTeX 源码](paper/report.tex)） / [报告精简摘要](REPORT.md)
 - [公开演示网站（三数据源全四模式）](https://search.shwstone.cn)
 - [设计与分工](DESIGN.md) / [跨组 API 契约](contracts/RETRIEVAL.md)
 - [RFC-0005 净收益分解 CE 预算路由（PR #16）](docs/rfc0005-factor-router/README.md)
@@ -27,12 +27,15 @@ offline/      离线侧：BM25 与向量数据库都在这里构建
   validate.py            已发布双索引的严格哈希、指纹和快照校验器
 online/       在线侧：查询编码、BM25、Router、向量召回、RRF、高亮、HTTP
   embeddings.py         可选 Sentence-Transformers 编码器（固定 revision）
-  gateway.py            多数据集 loopback 网关与统一错误语义
+  gateway.py            多数据集 loopback 网关、实时上游探测与全文代理
   router.py             规则选择器，不读 qrels、不调用大模型
-  fusion.py             RRF 排名融合
+  fusion.py             加权 RRF 与正下界 Min-Max 融合
+  slm_server.py         Qwen2.5-1.5B-Instruct 确定性查询扩写守护进程与写穿缓存
+  docid_map.py          12 字节有序哈希二分查找侧车（8.1M 毫秒级全文拉取）
   vector_index.py       内存精确向量替身与 Qdrant 只读适配器
-  engine.py             lexical / dense / hybrid / adaptive 四模式编排
-web/          原生浏览器演示界面
+  engine.py             lexical / dense / hybrid / adaptive 四模式编排与 KWIC 高亮
+paper/        LaTeX 结题论文源码（report.tex）、BibTeX 文献与矢量插图（figs/）
+web/          原生浏览器演示界面（四路同屏对比、双色高亮、全文精读抽屉）
 evaluation/   只通过 HTTP /search 的 TREC 评测器
 fixtures/     tiny_corpus.jsonl 与既有 tiny_index（仅词法产物）
 tests/        标准库 runner；安装 pytest 后也可直接运行 pytest
@@ -245,4 +248,4 @@ paired bootstrap 已完成并独立复算。Dense 四项质量最高，当前规
 和 [资源记录](evaluation/RESOURCES.md)。公开网站已部署 20k、100k 与 8M 数据源，
 前端位于阿里云，检索进程和数据留在本机。复现命令见 [多数据集部署](docs/MULTI_DATASET_SERVING.md)。
 
-RM3 已实现为确定性的本地伪相关反馈扩展；SLM 仍需要外部固定模型与离线缓存，返回 501。扩展不改变显式布尔/短语约束。内存测试通过不代表真实语义质量或 HNSW 性能已经验收。
+IDF 正则化 RM3 与基于 `Qwen2.5-1.5B-Instruct` 的确定性受控查询扩写（`online.slm_server` + 写穿缓存）均已在线实装并支持四模式评估；显式布尔/短语约束自动旁路扩写以保持精确过滤语义。完整三规模零泄漏消融、正下界 Min-Max 融合与热态延迟结果见 [`paper/report.pdf`](paper/report.pdf) 与 [`REPORT.md`](REPORT.md)。

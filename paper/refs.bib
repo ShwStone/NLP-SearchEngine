@@ -1,6 +1,6 @@
 @article{robertson2009bm25,
   author  = {Robertson, Stephen and Zaragoza, Hugo},
-  title   = {The Probabilistic Relevance Framework: BM25 and Beyond},
+  title   = {The Probabilistic Relevance Framework: {BM25} and Beyond},
   journal = {Foundations and Trends in Information Retrieval},
   year    = {2009},
   volume  = {3},
@@ -8,11 +8,21 @@
   pages   = {333--389}
 }
 
-@article{lu2024bm25s,
-  author  = {L{\`u}, Xing Han},
-  title   = {BM25S: Orders of Magnitude Faster Lexical Search via Eager Sparse Scoring},
-  journal = {arXiv preprint arXiv:2407.03618},
-  year    = {2024}
+@article{salton1988tfidf,
+  author  = {Salton, Gerard and Buckley, Christopher},
+  title   = {Term-Weighting Approaches in Automatic Text Retrieval},
+  journal = {Information Processing \& Management},
+  year    = {1988},
+  volume  = {24},
+  number  = {5},
+  pages   = {513--523}
+}
+
+@misc{lu2024bm25s,
+  author       = {L{\`u}, Xing Han},
+  title        = {{BM25S}: Orders of Magnitude Faster Lexical Search via Eager Sparse Scoring},
+  howpublished = {arXiv preprint arXiv:2407.03618},
+  year         = {2024}
 }
 
 @inproceedings{cormack2009rrf,
@@ -21,6 +31,14 @@
   booktitle = {Proceedings of the 32nd International ACM SIGIR Conference on Research and Development in Information Retrieval},
   year      = {2009},
   pages     = {758--759}
+}
+
+@inproceedings{montague2001normalization,
+  author    = {Montague, Mark and Aslam, Javed A.},
+  title     = {Relevance Score Normalization for Metasearch},
+  booktitle = {Proceedings of the 10th International Conference on Information and Knowledge Management (CIKM)},
+  year      = {2001},
+  pages     = {427--433}
 }
 
 @article{malkov2020hnsw,
@@ -35,7 +53,7 @@
 
 @inproceedings{xiao2024bge,
   author    = {Xiao, Shitao and Liu, Zheng and Zhang, Peitian and Muennighoff, Niklas and Lian, Defu and Nie, Jian-Yun},
-  title     = {C-Pack: Packed Resources For General Chinese Embeddings},
+  title     = {{C-Pack}: Packed Resources for General Chinese Embeddings},
   booktitle = {Proceedings of the 47th International ACM SIGIR Conference on Research and Development in Information Retrieval},
   year      = {2024},
   pages     = {641--649}
@@ -43,18 +61,33 @@
 
 @inproceedings{qu2021rocketqa,
   author    = {Qu, Yingqi and Ding, Yuchen and Liu, Jing and Liu, Kai and Ren, Ruiyang and Zhao, Wayne Xin and Dong, Daxiang and Wu, Hua and Wang, Haifeng},
-  title     = {RocketQA: An Optimized Training Approach to Dense Passage Retrieval for Open-Domain Question Answering},
-  booktitle = {Proceedings of NAACL-HLT},
+  title     = {{RocketQA}: An Optimized Training Approach to Dense Passage Retrieval for Open-Domain Question Answering},
+  booktitle = {Proceedings of the 2021 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies (NAACL-HLT)},
   year      = {2021},
   pages     = {5835--5847}
 }
 
 @inproceedings{qiu2022dureader,
   author    = {Qiu, Yifu and Li, Hongyu and Qu, Yingqi and Chen, Ying and She, Qiaoqiao and Liu, Jing and Wu, Hua and Wang, Haifeng},
-  title     = {DuReader-Retrieval: A Large-scale Chinese Benchmark for Passage Retrieval from Web Search Engine},
-  booktitle = {Proceedings of EMNLP},
+  title     = {{DuReader\_retrieval}: A Large-Scale Chinese Benchmark for Passage Retrieval from Web Search Engine},
+  booktitle = {Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing (EMNLP)},
   year      = {2022},
   pages     = {5326--5338}
+}
+
+@misc{bonifacio2021mmarco,
+  author       = {Bonifacio, Luiz and Jeronymo, Vitor and Abonizio, Hugo Queiroz and Campiotti, Israel and Fadaee, Marzieh and Lotufo, Roberto and Nogueira, Rodrigo},
+  title        = {{mMARCO}: A Multilingual Version of the {MS MARCO} Passage Ranking Dataset},
+  howpublished = {arXiv preprint arXiv:2108.13897},
+  year         = {2021}
+}
+
+@inproceedings{charikar2002simhash,
+  author    = {Charikar, Moses S.},
+  title     = {Similarity Estimation Techniques from Rounding Algorithms},
+  booktitle = {Proceedings of the 34th Annual ACM Symposium on Theory of Computing (STOC)},
+  year      = {2002},
+  pages     = {380--388}
 }
 
 @inproceedings{lavrenko2001rm3,
@@ -68,29 +101,62 @@
 @inproceedings{wang2023query2doc,
   author    = {Wang, Liang and Yang, Nan and Wei, Furu},
   title     = {Query2doc: Query Expansion with Large Language Models},
-  booktitle = {Proceedings of EMNLP},
+  booktitle = {Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing (EMNLP)},
   year      = {2023},
   pages     = {9414--9423}
 }
 
-@article{nogueira2019bert,
-  author  = {Nogueira, Rodrigo and Cho, Kyunghyun},
-  title   = {Passage Re-ranking with BERT},
-  journal = {arXiv preprint arXiv:1901.04085},
-  year    = {2019}
+@misc{qwen25,
+  author       = {Yang, An and Yang, Baosong and Zhang, Beichen and Hui, Binyuan and Zheng, Bo and Yu, Bowen and Li, Chengyuan and Liu, Dayiheng and Huang, Fei and Wei, Haoran and Lin, Huan and Yang, Jian and Tu, Jianhong and Zhang, Jianwei and Yang, Jianxin and Yang, Jiaxi and Zhou, Jingren and Lin, Junyang and Dang, Kai and Lu, Keming and Bao, Keqin and Yang, Kexin and Yu, Le and Li, Mei and Xue, Mingfeng and Zhang, Pei and Zhu, Qin and Men, Rui and Lin, Runji and Li, Tianhao and Xia, Tingyu and Ren, Xingzhang and Ren, Xuancheng and Fan, Yang and Su, Yang and Zhang, Yichang and Wan, Yu and Liu, Yuqiong and Cui, Zeyu and Zhang, Zhenru and Qiu, Zihan},
+  title        = {{Qwen2.5} Technical Report},
+  howpublished = {arXiv preprint arXiv:2412.15115},
+  year         = {2024}
+}
+
+@misc{nogueira2019bert,
+  author       = {Nogueira, Rodrigo and Cho, Kyunghyun},
+  title        = {Passage Re-ranking with {BERT}},
+  howpublished = {arXiv preprint arXiv:1901.04085},
+  year         = {2019}
 }
 
 @inproceedings{arabzadeh2021qpp,
   author    = {Arabzadeh, Negar and Khodabakhsh, Maryam and Bagheri, Ebrahim},
-  title     = {BERT-QPP: Contextualized Pre-trained Transformers for Query Performance Prediction},
+  title     = {{BERT-QPP}: Contextualized Pre-trained Transformers for Query Performance Prediction},
   booktitle = {Proceedings of the 30th ACM International Conference on Information and Knowledge Management (CIKM)},
   year      = {2021},
   pages     = {2857--2861}
 }
 
+@article{matejka2015rational,
+  author  = {Mat{\v{e}}jka, Filip and McKay, Alisdair},
+  title   = {Rational Inattention to Discrete Choices: A New Foundation for the Multinomial Logit Model},
+  journal = {American Economic Review},
+  year    = {2015},
+  volume  = {105},
+  number  = {1},
+  pages   = {272--298}
+}
+
+@inproceedings{buckley2004bpref,
+  author    = {Buckley, Chris and Voorhees, Ellen M.},
+  title     = {Retrieval Evaluation with Incomplete Information},
+  booktitle = {Proceedings of the 27th Annual International ACM SIGIR Conference on Research and Development in Information Retrieval},
+  year      = {2004},
+  pages     = {25--32}
+}
+
+@inproceedings{sakai2007condensed,
+  author    = {Sakai, Tetsuya},
+  title     = {Alternatives to {Bpref}},
+  booktitle = {Proceedings of the 30th Annual International ACM SIGIR Conference on Research and Development in Information Retrieval},
+  year      = {2007},
+  pages     = {71--78}
+}
+
 @inproceedings{khattab2020colbert,
   author    = {Khattab, Omar and Zaharia, Matei},
-  title     = {ColBERT: Efficient and Effective Passage Search via Contextualized Late Interaction over BERT},
+  title     = {{ColBERT}: Efficient and Effective Passage Search via Contextualized Late Interaction over {BERT}},
   booktitle = {Proceedings of the 43rd International ACM SIGIR Conference on Research and Development in Information Retrieval},
   year      = {2020},
   pages     = {39--48}

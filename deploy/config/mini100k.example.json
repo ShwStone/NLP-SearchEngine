@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "dataset": "dureader-mini100k-v1",
+  "index": "../artifacts/dureader-mini100k-v1/compact",
+  "vector": {
+    "url": "http://127.0.0.1:16333",
+    "manifest": "../artifacts/dureader-mini100k-v1/vector/vector_manifest.json",
+    "hnsw_ef": 128,
+    "timeout_s": 30.0
+  },
+  "embedding": {
+    "model_path": "../models/bge-small-zh-v1.5",
+    "device": "cpu"
+  },
+  "slm": {
+    "cache_path": "../artifacts/slm/qwen2.5-1.5b-cache.jsonl",
+    "endpoint": "http://127.0.0.1:18190/expand",
+    "timeout_s": 4.0,
+    "term_weight": 0.35,
+    "max_terms": 5
+  },
+  "retrieval": {
+    "candidate_k": 200,
+    "rrf_c": 60.0,
+    "lexical_cache_bytes": 134217728
+  },
+  "serve": {
+    "host": "127.0.0.1",
+    "port": 18181,
+    "max_body_bytes": 65536,
+    "request_timeout_s": 10.0
+  },
+  "policy": {
+    "factory": "rule"
+  }
+}
