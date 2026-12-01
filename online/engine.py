@@ -516,6 +516,15 @@ class SearchEngine:
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         took_ms = max(1, round(elapsed_ms)) if elapsed_ms >= 0.4 else int(elapsed_ms)
         has_more = (req.offset + len(results)) < len(ranked)
+        expansion_echo = None
+        if req.expander != "none":
+            phrase_text = slm_phrase.strip() if isinstance(slm_phrase, str) else ""
+            expansion_echo = {
+                "expander": req.expander,
+                "phrase": phrase_text,
+                "expanded_query": f"{req.query} {phrase_text}".strip() if phrase_text else req.query,
+                "terms": list(expanded_terms),
+            }
         routing = RoutingInfo(
             req.mode,
             executed,
@@ -528,6 +537,7 @@ class SearchEngine:
             self.policy["policy_version"],
             features=features_echo,
             fusion=fusion_echo,
+            expansion=expansion_echo,
             total_hits=len(ranked),
             has_more=has_more,
         )

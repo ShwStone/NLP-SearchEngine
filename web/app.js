@@ -38,6 +38,7 @@ const pageInfo = document.querySelector("#page-info");
 const copyUrlButton = document.querySelector("#copy-url");
 const serviceState = document.querySelector("#service-state");
 const benchmarkContent = document.querySelector("#benchmark-content");
+const navLinks = document.querySelector(".nav-links") || null;
 
 const docDrawer = document.querySelector("#doc-drawer");
 const docDrawerBackdrop = document.querySelector("#doc-drawer-backdrop");
@@ -113,6 +114,7 @@ const state = {
   activeView: "search", // "search" | "compare"
   lastQuery: "",
   lastSingleRenderedQuery: "",
+  lastLocationSearch: "",
   resultMap: new Map(),
   visitedDocs: new Set(),
   drawer: {
@@ -573,6 +575,14 @@ function renderRouting(routing, parsed = null) {
       ? `Min-Max 线性插值 (α_dense=${fu.alpha_dense}, w_lex=${fu.w_lexical})`
       : `RRF (c=${fu.rrf_c}, w_B=${fu.w_lexical}, w_V=${fu.w_dense})`;
     rows.push(`<div class="fact"><dt>融合配置</dt><dd class="fact-value positive" title="${escapeHtml(fuText)}">${escapeHtml(fuText)}</dd></div>`);
+  }
+
+  if (routing.expansion && typeof routing.expansion === "object") {
+    const expPhrase = textField(routing.expansion.phrase);
+    const expName = String(routing.expansion.expander || "").toLowerCase() === "slm" ? "SLM 扩写结果" : "查询扩写结果";
+    if (expPhrase) {
+      rows.push(`<div class="fact"><dt>${escapeHtml(expName)}</dt><dd class="fact-value positive" title="${escapeHtml(expPhrase)}">${escapeHtml(expPhrase)}</dd></div>`);
+    }
   }
 
   if (parsed && typeof parsed === "object" && parsed.type) {
@@ -1037,18 +1047,57 @@ async function openDocument(docId, triggerEl = null) {
   }
 }
 
-function renderExpandedTerms(expanded) {
+function buildExpansionPanelHtml(expanded, routing = null, requestedExpander = "none", query = "") {
+  const items = Array.isArray(expanded) ? expanded : [];
+  const expInfo = routing && typeof routing.expansion === "object" && routing.expansion ? routing.expansion : null;
+  const rawPhrase = textField(expInfo?.phrase);
+  const expKind = textField(expInfo?.expander).toLowerCase()
+    || (items.length ? String(items[0]?.src || "rm3").toLowerCase() : "")
+    || (requestedExpander && requestedExpander !== "none" ? String(requestedExpander).toLowerCase() : "");
+  if (!expKind || expKind === "none") return "";
+
+  if (expKind === "slm") {
+    const phraseParts = rawPhrase ? rawPhrase.split(/\s+/).filter(Boolean) : [];
+    const expandedQuery = textField(expInfo?.expanded_query)
+      || (rawPhrase && textField(query) ? `${textField(query)} ${rawPhrase}` : "");
+    const termChips = items.map((item) =>
+      `<span class="expanded-chip">${escapeHtml(item.term)} <em>${Number(item.w || 0).toFixed(2)}</em></span>`).join("");
+    const rows = [];
+    if (phraseParts.length) {
+      const phraseChips = phraseParts.map((part) =>
+        `<span class="expanded-chip slm-phrase">${escapeHtml(part)}</span>`).join("");
+      rows.push(`<div class="expanded-row"><span class="expanded-label">SLM 扩写结果 (Qwen2.5-1.5B)</span>${phraseChips}</div>`);
+      if (expandedQuery && expandedQuery !== textField(query)) {
+        rows.push(`<div class="expanded-row expanded-query-preview"><span class="expanded-sublabel">增强查询</span><code>${escapeHtml(expandedQuery)}</code></div>`);
+      }
+      if (termChips) {
+        rows.push(`<div class="expanded-row"><span class="expanded-sublabel">词法注入词项</span>${termChips}</div>`);
+      } else {
+        rows.push('<div class="expanded-row"><span class="expanded-empty-note">扩写词与原查询词面重合，无新增词法词项，已用于语义增强</span></div>');
+      }
+    } else if (termChips) {
+      rows.push(`<div class="expanded-row"><span class="expanded-label">SLM 扩写结果 (Qwen2.5-1.5B)</span>${termChips}</div>`);
+    } else {
+      rows.push('<div class="expanded-row"><span class="expanded-label">SLM 扩写结果 (Qwen2.5-1.5B)</span><span class="expanded-empty-note">已启用，本次扩写未产生原查询之外的新词项</span></div>');
+    }
+    return rows.join("");
+  }
+
+  if (!items.length) return "";
+  const chips = items.map((item) =>
+    `<span class="expanded-chip">${escapeHtml(item.term)} <em>${Number(item.w || 0).toFixed(2)}</em></span>`).join("");
+  return `<div class="expanded-row"><span class="expanded-label">查询扩写词 (RM3 伪相关反馈)</span>${chips}</div>`;
+}
+
+function renderExpandedTerms(expanded, routing = null, requestedExpander = "none", query = "") {
   if (!expandedTermsBox) return;
-  if (!Array.isArray(expanded) || !expanded.length) {
+  const html = buildExpansionPanelHtml(expanded, routing, requestedExpander, query);
+  if (!html) {
     expandedTermsBox.innerHTML = "";
     expandedTermsBox.hidden = true;
     return;
   }
-  const srcRaw = String(expanded[0]?.src || "rm3").toLowerCase();
-  const srcLabel = srcRaw === "slm" ? "SLM · Qwen2.5-1.5B" : "RM3 伪相关反馈";
-  const chips = expanded.map((item) =>
-    `<span class="expanded-chip">${escapeHtml(item.term)} <em>${Number(item.w || 0).toFixed(2)}</em></span>`).join("");
-  expandedTermsBox.innerHTML = `<span class="expanded-label">查询扩写词 (${escapeHtml(srcLabel)})</span>${chips}`;
+  expandedTermsBox.innerHTML = html;
   expandedTermsBox.hidden = false;
 }
 
@@ -1084,7 +1133,7 @@ function renderResponse(data, clientMs = null) {
       fallbackBanner.hidden = true;
     }
   }
-  renderExpandedTerms(data.expanded);
+  renderExpandedTerms(data.expanded, routing, expanderInput?.value || "none", state.lastQuery || queryInput.value.trim());
   renderRouting(routing, data.parsed);
   renderTimings(timings);
   observability.hidden = false;
@@ -1143,6 +1192,8 @@ function updateUrl(push = false) {
   else url.searchParams.delete("fusion");
   if (state.offset) url.searchParams.set("offset", String(state.offset));
   else url.searchParams.delete("offset");
+  url.hash = "";
+  state.lastLocationSearch = `${url.pathname}${url.search}`;
   const method = push ? "pushState" : "replaceState";
   window.history[method]({ dataset: state.dataset, view: state.activeView }, "", url);
 }
@@ -1372,6 +1423,14 @@ async function compareAllModes() {
     }).join("");
     const presetLabel = FUSION_PRESETS[fusionPresetInput?.value || "rrf_default"]?.label || "等权 RRF";
     const slmNote = useSlm ? " · 已启用 Qwen2.5 SLM 扩写" : "";
+    const expSource = entries.find((e) => e.ok && (e.data?.routing?.expansion || e.data?.expanded?.length))
+      || entries.find((e) => e.ok);
+    const expansionInner = useSlm
+      ? buildExpansionPanelHtml(expSource?.data?.expanded, expSource?.data?.routing, "slm", query)
+      : "";
+    const expansionBlock = expansionInner
+      ? `<div class="compare-expansion"><div class="expanded-terms">${expansionInner}</div></div>`
+      : "";
     comparePanel.innerHTML = `
       <div class="compare-toolbar">
         <div>
@@ -1380,6 +1439,7 @@ async function compareAllModes() {
         </div>
         <button type="button" id="close-compare" class="page-button">返回单模式视图</button>
       </div>
+      ${expansionBlock}
       <div class="compare-grid">${cards}</div>`;
     setStatus(`已完成 ${entries.length} 种检索模式并行对比`, "success");
   } catch (error) {
@@ -1590,7 +1650,9 @@ async function checkGateway() {
 
 function applyLocation() {
   if (typeof window === "undefined") return "";
-  const params = new URL(window.location.href).searchParams;
+  const currentUrl = new URL(window.location.href);
+  state.lastLocationSearch = `${currentUrl.pathname}${currentUrl.search}`;
+  const params = currentUrl.searchParams;
   const query = params.get("q") || "";
   queryInput.value = query;
   if (["lexical", "dense", "hybrid", "adaptive"].includes(params.get("mode"))) {
@@ -1965,10 +2027,48 @@ if (docDrawerResearch) {
   });
 }
 
+function scrollToAnchor(hash) {
+  if (!hash || !hash.startsWith("#") || hash.length < 2) return false;
+  const target = document.querySelector(hash);
+  if (!target) return false;
+  closeDocumentDrawer();
+  const reduceMotion = typeof window !== "undefined"
+    && typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (typeof target.scrollIntoView === "function") {
+    target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  }
+  if (typeof window !== "undefined" && window.history && window.location) {
+    const url = new URL(window.location.href);
+    url.hash = hash;
+    state.lastLocationSearch = `${url.pathname}${url.search}`;
+    window.history.replaceState(window.history.state, "", url);
+  }
+  return true;
+}
+
+if (navLinks) {
+  navLinks.addEventListener("click", (event) => {
+    const link = event.target?.closest?.('a[href^="#"]');
+    if (!link) return;
+    const hash = link.getAttribute("href") || "";
+    if (!hash || hash === "#") return;
+    if (scrollToAnchor(hash)) {
+      event.preventDefault();
+    }
+  });
+}
+
 if (typeof window !== "undefined") {
   window.addEventListener("popstate", () => {
+    const nextUrl = new URL(window.location.href);
+    const nextSearch = `${nextUrl.pathname}${nextUrl.search}`;
+    if (nextSearch === state.lastLocationSearch) {
+      if (nextUrl.hash) scrollToAnchor(nextUrl.hash);
+      return;
+    }
     const location = applyLocation();
-    const requested = new URL(window.location.href).searchParams.get("dataset");
+    const requested = nextUrl.searchParams.get("dataset");
     const hasQuery = Boolean(queryInput.value.trim());
     if (requested && requested !== state.dataset && state.catalog.some((row) => row.id === requested)) {
       selectDataset(requested, {

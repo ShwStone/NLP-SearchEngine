@@ -605,3 +605,83 @@ test("checkGateway reflects degraded and offline upstream states", async () => {
   assert.match(nodes["#service-state"].className, /degraded/);
   assert.match(nodes["#service-state"].innerHTML, /2\/3/);
 });
+
+test("SLM expansion displays readable phrase, augmented query, and compare banner", async () => {
+  appState.catalog = datasetCatalog();
+  await context.selectDataset("news20k");
+  nodes["#query"].value = "手机掉水里怎么办";
+  nodes["#mode"].value = "hybrid";
+  nodes["#expander"].value = "slm";
+  context.fetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      api_version: "2.0", took_ms: 9, parsed: { type: "terms", terms: ["手机掉水里怎么办"] },
+      expanded: [{ term: "损坏", w: 0.35, src: "slm" }, { term: "进水", w: 0.35, src: "slm" }],
+      results: [{ rank: 1, doc_id: "doc-slm", title: "手机进水急救", score: 0.032, snippet: "立刻关机", highlights: [] }],
+      routing: {
+        executed_mode: "hybrid", reason: "forced_hybrid", score_kind: "rrf",
+        expansion: {
+          expander: "slm",
+          phrase: "手机损坏 手机进水",
+          expanded_query: "手机掉水里怎么办 手机损坏 手机进水",
+          terms: ["损坏", "进水"],
+        },
+      },
+      timings_ms: { lexical: 1, encode: 4, vector: 3, fusion: 0.1 },
+    }),
+  });
+  await context.search({ preventDefault() {} });
+  assert.equal(nodes["#expanded-terms"].hidden, false);
+  assert.match(nodes["#expanded-terms"].innerHTML, /SLM 扩写结果/);
+  assert.match(nodes["#expanded-terms"].innerHTML, /手机损坏/);
+  assert.match(nodes["#expanded-terms"].innerHTML, /手机进水/);
+  assert.match(nodes["#expanded-terms"].innerHTML, /增强查询/);
+  assert.match(nodes["#routing"].innerHTML, /SLM 扩写结果/);
+
+  await context.compareAllModes();
+  assert.match(nodes["#compare-panel"].innerHTML, /compare-expansion/);
+  assert.match(nodes["#compare-panel"].innerHTML, /手机损坏/);
+
+  // Even when SLM output overlaps with the query (no new lexical bigrams), still show the expansion panel.
+  context.renderExpandedTerms([], { expansion: { expander: "slm", phrase: "BIOS", expanded_query: "进入 BIOS BIOS" } }, "slm", "进入 BIOS");
+  assert.equal(nodes["#expanded-terms"].hidden, false);
+  assert.match(nodes["#expanded-terms"].innerHTML, /BIOS/);
+
+  nodes["#expander"].value = "none";
+  context.clearCompare();
+});
+
+test("header anchor scroll updates hash without triggering search reload and compare tab has no icon glyph", () => {
+  const scrolled = [];
+  const replacedUrls = [];
+  const fakePerf = { scrollIntoView(opts) { scrolled.push(opts); } };
+  nodes["#performance"] = fakePerf;
+  context.window = {
+    location: { href: "https://search.example/?dataset=news20k&q=%E6%A0%B8%E7%94%B5&mode=adaptive&k=10" },
+    history: {
+      state: { dataset: "news20k", view: "search" },
+      replaceState(_st, _title, url) { replacedUrls.push(String(url)); },
+      pushState(_st, _title, url) { replacedUrls.push(String(url)); },
+    },
+    matchMedia: () => ({ matches: false }),
+  };
+  assert.equal(context.scrollToAnchor("#performance"), true);
+  assert.equal(scrolled.length, 1);
+  assert.equal(scrolled[0].block, "start");
+  assert.match(replacedUrls[0], /#performance$/);
+  assert.equal(appState.lastLocationSearch, "/?dataset=news20k&q=%E6%A0%B8%E7%94%B5&mode=adaptive&k=10");
+
+  // Searching clears stale hash from the URL.
+  nodes["#query"].value = "核电";
+  context.window.location.href = replacedUrls[0];
+  context.updateUrl(false);
+  assert.doesNotMatch(replacedUrls[replacedUrls.length - 1], /#performance/);
+  delete context.window;
+  delete nodes["#performance"];
+
+  const css = fs.readFileSync(path.join(__dirname, "../web/style.css"), "utf8");
+  assert.doesNotMatch(css, /\.mode-tab-compare::before/);
+  assert.doesNotMatch(css, /⊞/);
+  assert.match(css, /#performance,\s*#architecture\s*\{\s*scroll-margin-top:/);
+});

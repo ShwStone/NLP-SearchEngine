@@ -142,12 +142,13 @@ class RoutingInfo:
     policy_version: str
     features: dict | None = None
     fusion: dict | None = None
+    expansion: dict | None = None
     total_hits: int | None = None
     has_more: bool | None = None
 
     def to_dict(self) -> dict:
         data = asdict(self)
-        for optional_key in ("features", "fusion", "total_hits", "has_more"):
+        for optional_key in ("features", "fusion", "expansion", "total_hits", "has_more"):
             if data.get(optional_key) is None:
                 data.pop(optional_key, None)
         return data
@@ -219,6 +220,7 @@ RESPONSE_JSON_SCHEMA = {
                 "policy_version": {"type": "string"},
                 "features": {"type": "object"},
                 "fusion": {"type": "object"},
+                "expansion": {"type": "object"},
                 "total_hits": {"type": "integer", "minimum": 0},
                 "has_more": {"type": "boolean"},
             },
