@@ -314,9 +314,12 @@ mark.active-hit { color: #1a2d0f; background: #ffd464; box-shadow: 0 0 0 2px rgb
 .architecture-grid article > span { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; }
 .architecture-grid h3 { margin: 10px 0 8px; font-size: 16px; }
 .architecture-grid p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.8; }
-.site-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; padding-top: 20px; padding-bottom: 26px; border-top: 1px solid var(--line); color: #5d6c63; font-size: 11.5px; letter-spacing: .02em; }
-.site-footer a { color: var(--accent); font-weight: 600; }
+.site-footer { display: flex; flex-direction: column; gap: 10px; padding-top: 20px; padding-bottom: 26px; border-top: 1px solid var(--line); color: #5d6c63; font-size: 11.5px; letter-spacing: .02em; }
+.site-footer-main { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px 20px; }
+.site-footer-main a { color: var(--accent); font-weight: 600; }
 .site-footer a:hover { text-decoration: underline; }
+.site-beian { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 10px; padding-top: 8px; border-top: 1px dashed rgba(214, 222, 215, .75); color: #6d7b73; font-size: 11px; }
+.site-beian a { color: #5d6c63; font-weight: 500; }
 
 @keyframes result-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes skeleton { to { background-position-x: -240%; } }
