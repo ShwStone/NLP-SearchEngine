@@ -64,7 +64,7 @@ $RUNTIME/
 
 ```bash
 python3 -m offline.stream_build \
-  --corpus /data/shwstone/Workspace/NLP-data/dureader-mini-100k-v1/local-release/corpus.jsonl \
+  --corpus /path/to/dureader-mini-100k-v1/corpus.jsonl \
   --out "$RUNTIME/artifacts/dureader-mini100k-v1/lexical" \
   --work-dir "$RUNTIME/artifacts/dureader-mini100k-v1/work" \
   --dataset dureader-mini100k-v1 --progress-every 10000

@@ -1,6 +1,6 @@
 # 中文搜索引擎大作业 · 自适应混合检索设计
 
-> 当前设计取代早期“BM25 + RM3 / SLM 扩展”主线。PPT、代码契约与本文同步；历史讨论保留在 PLAN.md 后半部分。
+> 当前设计取代早期“BM25 + RM3 / SLM 扩展”初始方案，代码契约与本文同步；后续实验结论与性能调优见 [REPORT.md](REPORT.md) 与 [paper/report.pdf](paper/report.pdf)。
 
 ## 1. 定位与边界
 

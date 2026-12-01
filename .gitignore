@@ -52,9 +52,13 @@ paper/*.fls
 paper/*.out
 paper/*.synctex.gz
 paper/*.xdv
+paper/*.toc
+paper/*.lof
+paper/*.lot
 /MIGRATION.md
 /handoff/
 node_modules/
+.vscode/
 .idea/
 .DS_Store
 Thumbs.db

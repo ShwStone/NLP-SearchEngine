@@ -974,26 +974,78 @@ def _run_bm25_k1_b_grid(ctx: DatasetContext, queries: list[QueryRecord], qrels: 
     return rows
 
 
+def _load_paths_config(args: argparse.Namespace) -> dict:
+    if args.paths_config is not None:
+        cfg = json.loads(args.paths_config.read_text(encoding="utf-8"))
+        if not isinstance(cfg, dict):
+            raise ValueError("--paths-config must be a JSON object")
+        return cfg
+    data_root = args.data_root
+    art_root = args.artifacts_root
+    return {
+        "model_path": str(args.model_path),
+        "qdrant_small_url": args.qdrant_small_url,
+        "qdrant_8m_url": args.qdrant_8m_url,
+        "news20k": {
+            "endpoint": args.news_endpoint,
+            "compact_dir": str(art_root / "news20k/compact"),
+            "vector_manifest": str(art_root / "news20k/vector/vector_manifest.json"),
+            "corpus": str(data_root / "news20k/corpus.jsonl"),
+            "source_supported": str(data_root / "news20k/selected-200.source-supported.jsonl"),
+            "dev_queries": str(data_root / "news20k/dev.queries.tsv"),
+            "test_queries": str(data_root / "news20k/test.queries.tsv"),
+            "dev_qrels": str(data_root / "news20k/dev.qrels.tsv"),
+            "test_qrels": str(data_root / "news20k/test.qrels.tsv"),
+            "judgments": str(data_root / "news20k/judgments.jsonl"),
+        },
+        "mini100k": {
+            "endpoint": args.mini_endpoint,
+            "compact_dir": str(art_root / "dureader-mini100k-v1/compact"),
+            "vector_manifest": str(art_root / "dureader-mini100k-v1/vector/vector_manifest.json"),
+            "corpus": str(data_root / "dureader-mini-100k-v1/corpus.jsonl"),
+            "train_queries": str(data_root / "dureader-mini-100k-v1/queries.train.jsonl"),
+            "dev_queries": str(data_root / "dureader-mini-100k-v1/queries.dev.jsonl"),
+            "train_qrels": str(data_root / "dureader-mini-100k-v1/qrels.train.tsv"),
+            "dev_qrels": str(data_root / "dureader-mini-100k-v1/qrels.dev.tsv"),
+        },
+        "official8m": {
+            "endpoint": args.official_endpoint,
+            "compact_dir": str(art_root / "official/compact"),
+            "vector_manifest": str(art_root / "official/vector/vector_manifest.json"),
+            "test_queries": str(data_root / "official-dev-frozen-splits/queries.test.jsonl"),
+            "test_qrels": str(data_root / "official-dev-frozen-splits/qrels.test.tsv"),
+        },
+    }
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--slm-cache", type=Path, required=True)
     ap.add_argument("--slm-stats", type=Path, required=True)
+    ap.add_argument("--paths-config", type=Path, default=None,
+                    help="Optional JSON mapping dataset corpus/queries/qrels/index/model paths")
+    ap.add_argument("--data-root", type=Path, default=Path("data"))
+    ap.add_argument("--artifacts-root", type=Path, default=Path("artifacts"))
+    ap.add_argument("--model-path", type=Path, default=Path("models/bge-small-zh-v1.5"))
+    ap.add_argument("--qdrant-small-url", default="http://127.0.0.1:16333")
+    ap.add_argument("--qdrant-8m-url", default="http://127.0.0.1:26333")
+    ap.add_argument("--news-endpoint", default="http://127.0.0.1:18180")
+    ap.add_argument("--mini-endpoint", default="http://127.0.0.1:18181")
+    ap.add_argument("--official-endpoint", default="http://127.0.0.1:18086")
     ap.add_argument("--out-ablations", type=Path, default=Path("docs/experiments/ablations-summary.json"))
     ap.add_argument("--out-audits", type=Path, default=Path("docs/experiments/methodology-audits.json"))
     ap.add_argument("--refresh-latencies-only", action="store_true",
                     help="Only re-measure warm interleaved HTTP latencies and update --out-ablations in place")
     args = ap.parse_args(argv)
+    paths = _load_paths_config(args)
 
     if args.refresh_latencies_only:
         payload = json.loads(args.out_ablations.read_text(encoding="utf-8"))
         slm_stats_all = json.loads(args.slm_stats.read_text(encoding="utf-8"))["splits"]
         specs = [
-            ("news20k_test", "http://127.0.0.1:18180",
-             Path("/data/shwstone/Workspace/NLP-pr8-runtime-20261108/artifacts/news-query-design-20261102/queries-only/test.queries.tsv")),
-            ("mini100k_dev", "http://127.0.0.1:18181",
-             Path("/data/shwstone/Workspace/NLP-data/dureader-mini-100k-v1/local-release/queries.dev.jsonl")),
-            ("official8m_holdout", "http://127.0.0.1:18086",
-             Path("/data/shwstone/Workspace/NLP-pr8-runtime-20261108/artifacts/official-dev-frozen-splits-20261102/queries.test.jsonl")),
+            ("news20k_test", paths["news20k"]["endpoint"], Path(paths["news20k"]["test_queries"])),
+            ("mini100k_dev", paths["mini100k"]["endpoint"], Path(paths["mini100k"]["dev_queries"])),
+            ("official8m_holdout", paths["official8m"]["endpoint"], Path(paths["official8m"]["test_queries"])),
         ]
         for key, origin, qpath in specs:
             qs = load_queries(qpath)
@@ -1014,30 +1066,31 @@ def main(argv=None) -> int:
 
     slm_stats_all = json.loads(args.slm_stats.read_text(encoding="utf-8"))["splits"]
     slm = SLMExpander(cache_path=args.slm_cache, term_weight=0.35)
-    model_path = Path("/home/shwstone/.local/share/nlp-pr8-ssd-20261108/artifacts/model-local-official-20261102")
+    model_path = Path(paths["model_path"])
 
     # 1. Load datasets & contexts
     print("=== Initializing news20k context ===", flush=True)
+    news_cfg = paths["news20k"]
     ctx_news = DatasetContext(
         "news20k",
-        Path("/data/shwstone/Workspace/NLP-pr8-runtime-20261108/artifacts/news20k/compact"),
-        Path("/data/shwstone/Workspace/NLP-pr8-runtime-20261108/artifacts/news20k/vector/vector_manifest.json"),
-        "http://127.0.0.1:16333",
+        Path(news_cfg["compact_dir"]),
+        Path(news_cfg["vector_manifest"]),
+        paths["qdrant_small_url"],
         model_path,
         hnsw_ef=256,
     )
-    news_dev_q = load_queries(Path("/data/shwstone/Workspace/NLP-pr8-runtime-20261108/artifacts/news-query-design-20261102/queries-only/dev.queries.tsv"))
-    news_test_q = load_queries(Path("/data/shwstone/Workspace/NLP-pr8-runtime-20261108/artifacts/news-query-design-20261102/queries-only/test.queries.tsv"))
-    news_dev_qrels = load_qrels(Path("/data/shwstone/Workspace/NLP-pr8-runtime-20261108/artifacts/news-formal-pooled-qrels-20261104/dev.qrels.tsv"))
-    news_test_qrels = load_qrels(Path("/data/shwstone/Workspace/NLP-pr8-runtime-20261108/artifacts/news-formal-pooled-qrels-20261104/test.qrels.tsv"))
-    news_full_pool = _load_full_judgments(Path("/data/shwstone/Workspace/NLP-pr8-runtime-20261104" if False else "/data/shwstone/Workspace/NLP-pr8-runtime-20261108/artifacts/news-formal-pooled-qrels-20261104/judgments.jsonl"))
+    news_dev_q = load_queries(Path(news_cfg["dev_queries"]))
+    news_test_q = load_queries(Path(news_cfg["test_queries"]))
+    news_dev_qrels = load_qrels(Path(news_cfg["dev_qrels"]))
+    news_test_qrels = load_qrels(Path(news_cfg["test_qrels"]))
+    news_full_pool = _load_full_judgments(Path(news_cfg["judgments"]))
 
     prim_news_dev = _collect_split_primitives(ctx_news, news_dev_q, slm)
     news_dev_sel = _select_hyperparams_on_dev(ctx_news, prim_news_dev, news_dev_q, news_dev_qrels)
     print("News20k Dev selected:", news_dev_sel, flush=True)
 
     prim_news_test = _collect_split_primitives(ctx_news, news_test_q, slm)
-    lat_news = _measure_interleaved_http_latencies("http://127.0.0.1:18180", news_test_q, sample_n=64)
+    lat_news = _measure_interleaved_http_latencies(news_cfg["endpoint"], news_test_q, sample_n=64)
     block_news, ranks_news = _evaluate_dataset_ablation_block(
         ctx_news,
         prim_news_test,
@@ -1054,25 +1107,26 @@ def main(argv=None) -> int:
     block_news["dev_selection_receipt"] = news_dev_sel
 
     print("=== Initializing mini100k context ===", flush=True)
+    mini_cfg = paths["mini100k"]
     ctx_mini = DatasetContext(
         "mini100k",
-        Path("/data/shwstone/Workspace/NLP-search-site-runtime/artifacts/dureader-mini100k-v1/compact"),
-        Path("/data/shwstone/Workspace/NLP-search-site-runtime/artifacts/dureader-mini100k-v1/vector/vector_manifest.json"),
-        "http://127.0.0.1:16333",
+        Path(mini_cfg["compact_dir"]),
+        Path(mini_cfg["vector_manifest"]),
+        paths["qdrant_small_url"],
         model_path,
         hnsw_ef=256,
     )
-    mini_train_q = load_queries(Path("/data/shwstone/Workspace/NLP-data/dureader-mini-100k-v1/local-release/queries.train.jsonl"))
-    mini_dev_q = load_queries(Path("/data/shwstone/Workspace/NLP-data/dureader-mini-100k-v1/local-release/queries.dev.jsonl"))
-    mini_train_qrels = load_qrels(Path("/data/shwstone/Workspace/NLP-data/dureader-mini-100k-v1/local-release/qrels.train.tsv"))
-    mini_dev_qrels = load_qrels(Path("/data/shwstone/Workspace/NLP-data/dureader-mini-100k-v1/local-release/qrels.dev.tsv"))
+    mini_train_q = load_queries(Path(mini_cfg["train_queries"]))
+    mini_dev_q = load_queries(Path(mini_cfg["dev_queries"]))
+    mini_train_qrels = load_qrels(Path(mini_cfg["train_qrels"]))
+    mini_dev_qrels = load_qrels(Path(mini_cfg["dev_qrels"]))
 
     prim_mini_train = _collect_split_primitives(ctx_mini, mini_train_q, slm)
     mini_train_sel = _select_hyperparams_on_dev(ctx_mini, prim_mini_train, mini_train_q, mini_train_qrels)
     print("Mini100k Train selected:", mini_train_sel, flush=True)
 
     prim_mini_dev = _collect_split_primitives(ctx_mini, mini_dev_q, slm)
-    lat_mini = _measure_interleaved_http_latencies("http://127.0.0.1:18181", mini_dev_q, sample_n=64)
+    lat_mini = _measure_interleaved_http_latencies(mini_cfg["endpoint"], mini_dev_q, sample_n=64)
     block_mini, _ = _evaluate_dataset_ablation_block(
         ctx_mini,
         prim_mini_dev,
@@ -1088,19 +1142,20 @@ def main(argv=None) -> int:
     block_mini["train_selection_receipt"] = mini_train_sel
 
     print("=== Initializing official8m context ===", flush=True)
+    off_cfg = paths["official8m"]
     ctx_off = DatasetContext(
         "official8m",
-        Path("/home/shwstone/.local/share/nlp-pr8-ssd-20261108/artifacts/official/compact"),
-        Path("/home/shwstone/.local/share/nlp-pr8-ssd-20261108/artifacts/official/vector/vector_manifest.json"),
-        "http://127.0.0.1:26333",
+        Path(off_cfg["compact_dir"]),
+        Path(off_cfg["vector_manifest"]),
+        paths["qdrant_8m_url"],
         model_path,
         hnsw_ef=256,
     )
-    off_test_q = load_queries(Path("/data/shwstone/Workspace/NLP-pr8-runtime-20261108/artifacts/official-dev-frozen-splits-20261102/queries.test.jsonl"))
-    off_test_qrels = load_qrels(Path("/data/shwstone/Workspace/NLP-pr8-runtime-20261108/artifacts/official-dev-frozen-splits-20261102/qrels.test.tsv"))
+    off_test_q = load_queries(Path(off_cfg["test_queries"]))
+    off_test_qrels = load_qrels(Path(off_cfg["test_qrels"]))
 
     prim_off_test = _collect_split_primitives(ctx_off, off_test_q, slm)
-    lat_off = _measure_interleaved_http_latencies("http://127.0.0.1:18086", off_test_q, sample_n=64)
+    lat_off = _measure_interleaved_http_latencies(off_cfg["endpoint"], off_test_q, sample_n=64)
     # Zero-shot transfer of DuReader hyperparameters onto 8M holdout!
     block_off, _ = _evaluate_dataset_ablation_block(
         ctx_off,
@@ -1134,9 +1189,9 @@ def main(argv=None) -> int:
     # 2. Run supplementary deep methodological audits
     print("=== Running truncation, seed exclusion, BM25 (k1,b), and tokenizer audits ===", flush=True)
     trunc_and_seed = _run_truncation_and_seed_audit(
-        Path("/data/shwstone/Workspace/NLP-pr8-runtime-20261108/artifacts/news-clean-20k-20261102/corpus.jsonl"),
+        Path(news_cfg["corpus"]),
         model_path,
-        Path("/data/shwstone/Workspace/NLP-pr8-runtime-20261108/artifacts/news-query-design-20261102/selected-200.source-supported.jsonl"),
+        Path(news_cfg["source_supported"]),
         news_test_q,
         news_test_qrels,
         ranks_news["bm25"],
@@ -1148,13 +1203,13 @@ def main(argv=None) -> int:
     bm25_grid_news = _run_bm25_k1_b_grid(ctx_news, news_test_q, news_test_qrels)
     bm25_grid_mini = _run_bm25_k1_b_grid(ctx_mini, mini_dev_q, mini_dev_qrels)
     tok_news = _run_tokenizer_ablation(
-        Path("/data/shwstone/Workspace/NLP-pr8-runtime-20261108/artifacts/news-clean-20k-20261102/corpus.jsonl"),
+        Path(news_cfg["corpus"]),
         news_test_q,
         news_test_qrels,
         model_path,
     )
     tok_mini = _run_tokenizer_ablation(
-        Path("/data/shwstone/Workspace/NLP-data/dureader-mini-100k-v1/local-release/corpus.jsonl"),
+        Path(mini_cfg["corpus"]),
         mini_dev_q,
         mini_dev_qrels,
         model_path,

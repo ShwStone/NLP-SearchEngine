@@ -27,9 +27,9 @@ def default_map_dir() -> Path:
     override = os.environ.get("NLP_SEARCH_DOCID_MAP_DIR", "").strip()
     if override:
         return Path(override)
-    runtime_candidate = Path("/data/shwstone/Workspace/NLP-search-site-runtime/artifacts/docid-maps")
-    if runtime_candidate.parent.exists():
-        return runtime_candidate
+    cwd_candidate = Path.cwd() / "artifacts" / "docid-maps"
+    if cwd_candidate.is_dir():
+        return cwd_candidate
     return Path.home() / ".cache" / "nlp-search-engine" / "docid-maps"
 
 

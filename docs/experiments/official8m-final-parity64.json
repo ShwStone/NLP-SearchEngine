@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "mode": "lexical",
-  "baseline": "/data/shwstone/Workspace/NLP-search-site-runtime/runs/official8m-baseline64-c1.json",
-  "candidate": "/data/shwstone/Workspace/NLP-search-site-runtime/runs/official8m-final-c1.json",
+  "baseline": "docs/experiments/official8m-baseline64-c1.json",
+  "candidate": "docs/experiments/official8m-final-c1.json",
   "queries": 64,
   "all_ids_equal": true,
   "max_rounded_score_delta": 0.0,

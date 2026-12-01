@@ -1,218 +1,126 @@
 # NLP-SearchEngine
 
-基于 **BM25 + 向量数据库 + 两阶段 Router** 的中文自适应混合搜索引擎（NLP 大作业）。离线构建 BM25 与向量数据库，在线按需触发向量检索，用 RRF 融合排名。
+基于 **倒排索引 BM25 + 向量数据库 + 自适应混合路由** 的中文多尺度混合搜索引擎。离线侧支持零依赖词法索引、压缩二进制包（`compact-packed-v1`）及 Qdrant HNSW 向量索引构建与一致性校验；在线侧提供四模式检索（`lexical` / `dense` / `hybrid` / `adaptive`）、布尔/短语 AST 硬过滤、IDF-RM3 与 `Qwen2.5-1.5B-Instruct` 受控查询扩写、加权 RRF / 正下界 Min-Max 融合，以及支持四路同屏对比和毫秒级全文阅读的原生 Web 界面。
 
-- [论文格式结题报告 PDF](paper/report.pdf)（[LaTeX 源码](paper/report.tex)） / [报告精简摘要](REPORT.md)
-- [公开演示网站（三数据源全四模式）](https://search.shwstone.cn)
-- [设计与分工](DESIGN.md) / [跨组 API 契约](contracts/RETRIEVAL.md)
-- [RFC-0005 净收益分解 CE 预算路由（PR #16）](docs/rfc0005-factor-router/README.md)
-- [RFC-0001 等向量预算与学习型 Router 对照](docs/contributions/rfc0001-router-budget.md)
-- [多数据集网站与本机服务部署](docs/MULTI_DATASET_SERVING.md) / [8M 在线调优记录](docs/PERFORMANCE_TUNING.md)
-- [自爬新闻 20k 数据卡](docs/contributions/rfc0002-news20k-dataset-card.md) / [消融实验汇总 JSON](docs/experiments/ablations-summary.json)
-- [开题汇报 PDF](slides/proposal.pdf) / [Typst 源文件](slides/proposal.typ)
+- **在线演示站点**：[https://search.shwstone.cn](https://search.shwstone.cn)（20k 自爬新闻 / 100k DuReader 子集 / 8.1M DuReader 全集）
+- **结题论文与报告**：[论文 PDF](paper/report.pdf)（[LaTeX 源码](paper/report.tex)） · [精简结题摘要](REPORT.md) · [开题汇报 PDF](slides/proposal.pdf)（[Typst 源码](slides/proposal.typ)）
+- **架构与跨组契约**：[系统设计](DESIGN.md) · [跨组 API 与产物契约](contracts/RETRIEVAL.md) · [RFC 文档索引](rfcs/README.md)
+- **专题文档**：[多数据集网站与部署](docs/MULTI_DATASET_SERVING.md) · [8M 在线调优记录](docs/PERFORMANCE_TUNING.md) · [8M 规模构建指南](docs/RFC0004_SCALE.md) · [二阶 CE 重排路由研究](docs/rfc0005-factor-router/README.md)
+
+---
+
+## 核心特性与实证结果
+
+- **跨组契约解耦**：以 `contracts/` 为唯一共享契约，`offline/` 与 `online/` 严格解耦；离线构建采用同文件系统原子 staging 与 SHA256/语料指纹校验，在线仅只读加载。
+- **810 万级高性能引擎**：`compact-packed-v1` 倒排配合 NumPy 稀疏并集、Numba JIT 解码与 512 MiB 块缓存，8.1M 语料 64 查询 BM25 服务端 P50 从 `685 ms` 降至 `43 ms`（`15.93×`，开启 `TCP_NODELAY` 后完整 HTTP P50 为 `32.3 ms`），Top-10 排名与 6 位小数得分零误差；热态 Qdrant HNSW（`ef=64` + 8 线程）单路 Dense HTTP P50 达 `15.0 ms`。
+- **零泄漏三规模实验与融合修正**：验证了长文截断导致的“领域优势反转”机理；以开发集选定的正下界 Min-Max 融合与阻尼 SLM 扩写（`Qwen2.5-1.5B-Instruct`, $\lambda_{\text{slm}}=0.35$）消除等权 RRF 在 100k/8.1M 上的融合退化（完整数值与 Bootstrap 检验见 [REPORT.md](REPORT.md) 与 [ablations-summary.json](docs/experiments/ablations-summary.json)）。
+
+---
 
 ## 目录结构
 
 ```text
-contracts/    双方共有：analyzer、IndexReader、向量/编码 Protocol、HTTP schema、conformance
-  retrieval.py          A2：EmbeddingSpec / VectorManifest / TextEncoder / VectorWriter / VectorReader
-  api.py                B：四种 mode、路由回显、阶段耗时与 JSON Schema
-  RETRIEVAL.md          字段、发布、错误和版本兼容说明
-offline/      离线侧：BM25 与向量数据库都在这里构建
-  build.py              倒排表、tf/df、长度/位置与 BM25 参数
-  build_hybrid.py       统一双索引构建编排（依赖注入）
-  vector_build.py       文档批量编码、Qdrant upsert/快照校验与 manifest 发布
-  disk_index.py         IndexReader 的真实磁盘实现
-  provenance.py         无凭据的输入/语料/模型/产物 provenance 与成本报告
-  validate.py            已发布双索引的严格哈希、指纹和快照校验器
-online/       在线侧：查询编码、BM25、Router、向量召回、RRF、高亮、HTTP
-  embeddings.py         可选 Sentence-Transformers 编码器（固定 revision）
-  gateway.py            多数据集 loopback 网关、实时上游探测与全文代理
-  router.py             规则选择器，不读 qrels、不调用大模型
-  fusion.py             加权 RRF 与正下界 Min-Max 融合
-  slm_server.py         Qwen2.5-1.5B-Instruct 确定性查询扩写守护进程与写穿缓存
-  docid_map.py          12 字节有序哈希二分查找侧车（8.1M 毫秒级全文拉取）
-  vector_index.py       内存精确向量替身与 Qdrant 只读适配器
-  engine.py             lexical / dense / hybrid / adaptive 四模式编排与 KWIC 高亮
-paper/        LaTeX 结题论文源码（report.tex）、BibTeX 文献与矢量插图（figs/）
-web/          原生浏览器演示界面（四路同屏对比、双色高亮、全文精读抽屉）
-evaluation/   只通过 HTTP /search 的 TREC 评测器
-fixtures/     tiny_corpus.jsonl 与既有 tiny_index（仅词法产物）
-tests/        标准库 runner；安装 pytest 后也可直接运行 pytest
+contracts/    共享契约：分词器、IndexReader、向量/编码 Protocol、HTTP v2.0 Schema 与 conformance
+offline/      离线构建：BM25 倒排、流式/断点续建、分片合并、compact 压缩包、Qdrant 构建与校验
+online/       在线服务：Memory/Qdrant 检索、BM25/TF-IDF、规则/线性 Router、RRF/Min-Max、SLM 扩写、HTTP 网关
+adapters/     可选外部模型适配器：固定 revision 的 BGE-small-zh-v1.5 编码器与模型文件校验
+evaluation/   HTTP-only TREC 评测器、paired bootstrap、DuReader 划分工具与二阶 CE 预算路由研究
+web/          零前端依赖原生浏览器 UI（四模式同屏对比、双色命中高亮、O(log N) 全文精读抽屉）
+deploy/       多数据集配置模板（deploy/config/）、Nginx 与 systemd 示例模板、本地启动脚本
+scripts/      基准压测、消融复现、矢量图生成、DuReader 100k 重建与在线三阶段验收脚本
+paper/        XeLaTeX 结题论文源码（report.tex）、参考文献与矢量插图（figs/）
+slides/       Typst 开题汇报源码与插图
+docs/         部署指南、调优实证、实验 JSON 收据（docs/experiments/）与验收记录
+rfcs/         模块分工与研究设计 RFC
+fixtures/     小型测试语料（tiny_corpus.jsonl）与标准词法索引夹具（tiny_index/）
+tests/        核心契约与引擎测试（tests/run.py）、全量 unittest 与前端 Node.js 测试
 ```
 
-纪律：跨组只依赖 contracts/；在线不 import offline.*（除 DiskIndex），离线不 import online.*。BM25 离线“构建”指索引/统计，查询打分仍在在线侧。
+> 数据集语料、预训练模型权重、生成的索引、Qdrant 存储/快照、评测输出（`data/`、`models/`、`index/`、`runs/`、`artifacts/`）以及 `.env` 凭据均由 `.gitignore` 排除，不纳入 Git 版本控制；小型测试夹具保留在 `fixtures/` 中。
 
-本地数据、下载权重、生成索引和评测输出分别建议放在 `data/`、`models/`、`index/`、`runs/`。
-这些目录、Qdrant 存储／快照、模型权重和 `.env` 凭据均由 `.gitignore` 排除；小型 JSON/JSONL 测试语料仍保留在受版本控制的 `fixtures/` 中。
-可提交 `.env.example` 等不含真实凭据的配置模板。
+---
 
-## 快速开始：词法闭环与契约测试（无额外依赖）
+## 快速开始：零依赖词法闭环
 
-下方为 Bash 示例。Windows 可将 `python3` 换成已安装解释器对应的 `python`，
-将 `/tmp/...` 换成版本库外的绝对目录，并将带 `\` 换行的命令合并为一行。Windows PowerShell 的 `curl` 可能是 `Invoke-WebRequest` 别名，HTTP 请求请使用下方的 `Invoke-RestMethod` 示例。
+核心词法构建、契约校验、HTTP 服务、原生 Web UI 与基础测试均只依赖 **Python 3.10+ 标准库**（无需安装 PyTorch 或 Qdrant）。
+
+> 下方为 Bash 示例。Windows 用户可将 `python3` 替换为 `python`，将 `/tmp/...` 替换为仓库外的绝对目录，并将跨行命令合并为一行；PowerShell 请使用 `Invoke-RestMethod` 发送 POST 请求。
 
 ```bash
-# 1. 构建词法索引（保留旧目录，不在框架更新中修改既有 fixtures）
+# 1. 构建词法索引（不修改 fixtures/tiny_index）
 python3 -m offline.build --corpus fixtures/tiny_corpus.jsonl \
     --out /tmp/nlp-tiny-bm25 --dataset tiny --k1 1.2 --b 0.75
 
-# 2. 词法 conformance
+# 2. 词法契约一致性校验
 python3 -m contracts.conformance /tmp/nlp-tiny-bm25 fixtures/tiny_corpus.jsonl
 
-# 3. 核心契约与评测器
+# 3. 运行核心测试与评测器测试（无需第三方依赖）
 python3 tests/run.py
 python3 -m unittest discover -s evaluation -p 'test_*.py'
-# 扩展测试包括流式索引合并，需要 ijson
-python3 -m pip install ijson==3.4.0.post0
 python3 -m unittest discover -s tests -p 'test_*.py'
-# 可选：浏览器高亮逻辑的 Unicode/转义回归测试（Node.js 18+，无需 npm 依赖）
+
+# 可选：前端高亮与交互逻辑测试（需 Node.js 18+，无 npm 依赖）
 node --test tests/test_web.cjs
 
-# 4. 启动词法服务
+# 4. 启动本地在线服务并打开 Web UI（默认监听 127.0.0.1:8000）
 python3 -m online.server --index /tmp/nlp-tiny-bm25 --port 8000
+```
 
+服务启动后可访问 `http://127.0.0.1:8000/` 打开 Web UI，或调用 HTTP API：
+
+```bash
+curl -s localhost:8000/index/info
 curl -s -X POST localhost:8000/search -H 'Content-Type: application/json' \
     -d '{"query": "心肌梗死 症状", "mode": "lexical", "k": 5}'
-curl -s localhost:8000/index/info
-# 浏览器打开 http://127.0.0.1:8000/ 查看演示界面
 ```
 
-Windows PowerShell 请求示例（服务已启动）：
+- 默认仅监听 `127.0.0.1`；如需跨机访问请显式传入 `--host 0.0.0.0` 并注意防火墙策略（演示服务无内置鉴权，勿直接暴露至不可信公网）。
+- 未配置向量后端时 `/index/info` 返回 `vector_ready=false`：`dense` / `hybrid` 请求返回 HTTP 503，`adaptive` 自动降级为词法检索并在响应中标记 `fallback=true`。
 
-```powershell
-Invoke-RestMethod -Uri 'http://127.0.0.1:8000/search' -Method Post -ContentType 'application/json; charset=utf-8' -Body (@{query='心肌梗死 症状';mode='lexical';k=5} | ConvertTo-Json -Compress)
-```
+---
 
-默认只监听 `127.0.0.1`。需要从其他机器访问时，显式添加 `--host 0.0.0.0`，
-再通过 `http://<服务器IP>:8000/` 打开界面，并确认防火墙允许该端口。
-演示服务没有认证，请勿直接暴露到不可信网络。
+## 完整向量、扩展与生产部署
 
-当前 CLI 的 vector_ready=false。dense/hybrid 请求返回 503；adaptive 如需语义分支会明确标记 fallback，不能把降级结果当成成功的混合评测。
+### 可选依赖安装
 
-## RFC-0004 离线交付校验
+1. **流式索引编译与分片合并（`--streaming` / `merge_indexes`）**：
+   ```bash
+   python3 -m pip install ijson==3.4.0.post0
+   ```
+2. **离线向量构建与在线 BGE / Qdrant / SLM 服务**（详见 [`requirements-offline.txt`](requirements-offline.txt) 与 [`docs/online-serving.md`](docs/online-serving.md)）：
+   - 按硬件环境单独安装 `torch >=2.1,<2.6`
+   - 安装 `numpy>=1.24,<2`、`transformers==4.46.3`、`huggingface-hub==0.26.5`、`safetensors==0.5.3`、`qdrant-client==1.16.0`
+   - 高性能 8M 词法加速可选安装 `numba==0.60.0`
 
-`offline.build_hybrid` 使用同文件系统临时目录构建，完成后才发布 BM25 与向量 manifest；
-新构建失败会清理本次目录，已有非空产物不会被覆盖。成功交付会额外写出
-`build_provenance.json` 和 `build_report.json`，记录输入文件 SHA256、ordered corpus
-fingerprint、完整 embedding 配置、collection/index 参数、阶段耗时及产物哈希。报告不会
-伪造峰值 RAM/GPU；没有作业监控证据时对应字段为空。
+### 双索引构建、校验与在线服务
 
 ```bash
+# 独立构建 BGE + Qdrant 向量索引与快照（须提供冻结语料 SHA256 与文档数）
+python3 scripts/build_vectors.py --corpus /path/to/corpus.jsonl \
+  --corpus-sha256 <64位小写SHA256> --corpus-n-docs <文档数> \
+  --out /path/to/vectors --collection <versioned-collection> \
+  --model-path /path/to/verified-bge-model --device cuda:0 \
+  --hnsw-full-scan-threshold-kb 10 --hnsw-max-indexing-threads 2 --hnsw-on-disk
+
+# 严格校验已发布的双索引或独立 compact + vector 快照交付包
 python3 -m offline.validate --build-dir /path/to/released-dual-index
-```
 
-严格 validator 要求 A1 的四个 JSONL/统计文件都带 SHA256，并核对 BM25 与向量的文档数、
-corpus fingerprint、快照文件和 provenance/report。旧 v1 产物仍可由普通 `DiskIndex` 兼容
-读取，但缺少文件摘要的旧产物不能作为 RFC-0004 的生产交付。Qdrant writer 逐批消费向量，
-已确认本次创建的新 collection 后续失败时才尝试清理；创建冲突或响应未知时保留远端资源。
-快照使用独占 `.part`、大小/哈希校验和不覆盖目标的 hard link 发布，manifest 同样不覆盖；
-输出文件系统必须支持 hard link，否则安全拒绝发布。2026-10-29 已在
-Qdrant 1.16.0 服务端上完成 3 点小批快照的干净实例恢复和只读适配器验收；这不等于
-8M 规模的 HNSW 构建或性能验收。
-
-8M 规模路径和最新资源 pilot 见 [RFC-0004 scale path](docs/RFC0004_SCALE.md)。
-`offline.stream_build --work-dir` 可将 SQLite 临时库放到独立磁盘；可选
-`offline.compact --streaming` 使用固定 `ijson==3.4.0.post0` 逐事件转换高频词倒排，
-保持 compact-v1 与默认零依赖路径兼容。包含 `()` 的零 token 文档会保留其 ID、
-空 offsets 和原文，计入全部文档数及 avgdl，不被静默丢弃。
-
-需要跨进程中断恢复时使用 `offline.checkpoint_build --state-dir /scratch/checkpoint`。
-它将已落盘的 docs/offsets 长度、输入字节位置和 SQL 记录一同提交，恢复时校验输入、
-配置与源码身份，并支持按完整词项边界继续导出 postings。旧 `stream_build` 的临时库
-不能作为这种检查点导入。完整 v1 发布后，使用 `offline.checkpoint_compact` 的独立
-`--state-dir` 继续可恢复的 compact 转换。`online.server --index /path/to/compact`
-经现有 `DiskIndex` 入口自动使用 packed reader，始终核验 compact 文件 SHA256，
-同时存在两种 manifest 的目录会被拒绝。详见同一份规模说明及相应专项测试。
-
-## 扩充后的构建/在线接线
-
-真实 embedding 和 Qdrant 适配器是可选依赖，默认安装不下载模型。安装
-`sentence-transformers` 与 `qdrant-client>=1.16`，并运行 Qdrant 1.16+ 后，可以用固定 manifest 启动完整向量服务：
-
-```python
-# 离线：writer 配置相同 out_dir 下的快照导出目录
-bundle = build_hybrid(corpus_path, out_dir, dataset,
-                      encoder=document_encoder, writer=vector_writer,
-                      collection="dataset-build-id")
-
-# 在线：仅加载/查询同版产物，不建库
-engine = SearchEngine(lexical_reader, encoder=query_encoder, vectors=vector_reader,
-                      config=RetrievalConfig(candidate_k=200, rrf_c=60))
-response = engine.search(SearchRequest(query="手机掉水里怎么办", mode="adaptive"))
-```
-
-在线启动时传入同一版本的向量 manifest：
-
-```bash
-python3 -m online.server --index /path/to/bm25 \
-  --vector-url http://127.0.0.1:6333 \
-  --vector-manifest /path/to/vector_manifest.json
-```
-
-固定 BGE 构建的正式接线应显式复用已验 SHA 的本地模型目录：
-
-```bash
+# 启动完整四模式服务（或使用 --config deploy/config/mini100k.example.json）
 python3 -m online.server --index /path/to/compact \
   --vector-url http://127.0.0.1:6333 \
   --vector-manifest /path/to/vector_manifest.json \
   --bge-model-path /path/to/verified-bge-model --encoder-device cpu
 ```
 
-集群 GPU 可将 device 改为 `cuda:0`。该路径与离线共用 `adapters.embedding.BGEEncoder`，
-固定 revision、CLS、右截断和 FP32，启动前校验同一 model inventory；缺依赖、错模型或
-坏哈希明确拒绝。未传 BGE 参数时仍使用通用 SentenceTransformer 路径。无模型接线测试
-不替代真实模型的长短文本、padding/batch 一致性和运行环境记录。
+- 四种检索模式：`lexical`（BM25 / TF-IDF）、`dense`（纯向量）、`hybrid`（BM25 + 向量融合）、`adaptive`（规则 Router 按需触发向量）。
+- 普通查询使用 OR 词项候选；显式 `AND`、`OR`、`NOT`、括号与双引号短语在词法层执行硬过滤，并在 `hybrid` 融合前保持约束，`dense` 对显式约束返回 400。
+- 多数据集网关（`online.gateway`）、SLM 扩写守护进程（`online.slm_server`）、8M 磁盘流式/断点续建及服务验收流程请参考 [docs/MULTI_DATASET_SERVING.md](docs/MULTI_DATASET_SERVING.md)、[docs/online-serving.md](docs/online-serving.md) 与 [docs/RFC0004_SCALE.md](docs/RFC0004_SCALE.md)。
 
-版本化部署改用单个 profile 文件：`python3 -m online.server --config /path/to/news20k.json`，
-示例见 `deploy/config/`。`--config` 与上面所有 index/vector/retrieval/host/port flag 互斥，
-`dataset` 必须与产物 manifest 完全一致；配置路径相对配置文件解析（私有部署配置也可写绝对路径）、
-不做环境变量插值。
-就绪语义、日志隐私、前台启动与三阶段 HTTP 验收见[在线服务部署与验收](docs/online-serving.md)。
+---
 
-向量构建可以直接读取冻结的标准 corpus，与词法构建并行；必须显式提供原始文件的
-SHA256 和文档数。内部 ID 保持物理行序，空行、坏字段、文件变化和错哈希都会拒绝。
-这条路径只提供文档，不制造词法 manifest；最终双索引仍须核对相同的有序语料指纹。
+## HTTP 评测与论文图表复现
 
-```bash
-python3 scripts/build_vectors.py --corpus /data/corpus.jsonl \
-  --corpus-sha256 <64位小写SHA256> --corpus-n-docs <文档数> \
-  --out /output/vectors --collection <新的版本化collection> \
-  --model-path /path/to/verified-bge-model --device cuda:0 \
-  --hnsw-full-scan-threshold-kb 10 --hnsw-max-indexing-threads 2 --hnsw-on-disk
-```
-
-已有词法产物可继续使用 `--index /path/to/bm25`，两种来源二选一。
-Qdrant 1.16 REST 要求 `ef_construct >= 4`、`full_scan_threshold >= 10 KiB`；
-实际服务对阈值 0 返回 HTTP 422，CLI 在读取数据/加载模型之前拒绝这些无效值。
-建图默认仍为 `--hnsw-m 16 --hnsw-ef-construct 100`；其余可选设置会写入 manifest，
-writer 会核对服务实际配置。现有普通文件或被普通文件阻断的输出路径会在语料扫描及
-模型加载前拒绝。线程数应与实际分配一致；显式参数不替代真实图就绪与快照恢复验收。
-在线 `--hnsw-ef 256` 可显式记录搜索 beam（须同时提供向量参数）；它传入
-`exact=false`，但是否实际走 HNSW 仍取决于 collection 索引状态及 Qdrant planner。
-该参数本身不是 HNSW 已完成或已有性能结果的证据。
-
-服务会从 manifest 读取模型 ID、固定 revision、维度、前缀和截断配置，并校验
-Qdrant collection 中持久化的完整构建元数据、真实维度／距离和精确文档数，随后校验与倒排索引的语料指纹。
-缺少构建元数据的旧 collection 必须用新 writer 重建；不会只凭同维度或外部 manifest 放行。
-
-四种请求模式：
-
-| mode | 行为 |
-|---|---|
-| lexical（默认） | 仅 BM25；兼容 TF-IDF |
-| dense | 仅向量检索 |
-| hybrid | 每次 BM25 + 向量，RRF 融合 |
-| adaptive | 先 BM25，规则 Router 决定是否语义补充与融合 |
-
-HTTP 响应 v2.0 新增 routing / timings_ms；普通自然语言查询使用 OR 词项候选。
-显式 `AND`、`OR`、`NOT`、括号和双引号短语在词法层过滤，hybrid 会在融合前保留硬约束，
-dense 对显式约束返回 400。详细参数、分页和兼容规则见契约文档。
-
-## HTTP 评测
-
-评测器只调用公开 HTTP API，不导入检索实现。查询文件支持 `qid<TAB>query` 或 JSONL，
-qrels 使用 TREC 四列格式：
+评测器严格通过公开 `/search` HTTP 接口请求服务，不导入检索内部实现：
 
 ```bash
 python3 -m evaluation.evaluate \
@@ -221,31 +129,13 @@ python3 -m evaluation.evaluate \
   --output-run runs/bm25.trec --include-per-query
 ```
 
-它默认召回 100 条结果，分别计算 nDCG@10、Recall@10、MRR@10、MAP@100，以及完整请求的平均、p50、p95 延迟。
-输出包含向量尝试、成功和 fallback 计数／比例；正式实验可加 `--fail-on-fallback` 拒绝降级结果。已有 TREC run
-也可以离线评分，但不推断其中不存在的路由或延迟信息。`evaluation.prepare_dataset` 可校验外部 DuRetrieval 文件并生成固定划分，
-`evaluation.compare` 可对两组 TREC run 做可复现的 query-level paired bootstrap。详见
-[evaluation/README.md](evaluation/README.md)。
-
-外部数据版本、下载限制和课程规模校验见 [evaluation/RESOURCES.md](evaluation/RESOURCES.md)。
-
-## 当前状态与后续工作
-
-**已可用**：bigram 占位分词、词法构建/读取、BM25/TF-IDF、普通 OR 查询、布尔/短语过滤、Top-K/高亮/HTTP；双索引构建编排、Qdrant upsert/快照发布检查；规则 Router、RRF、四模式编排、降级和阶段耗时；可选 Sentence-Transformers/Qdrant 适配器；浏览器 UI、HTTP-only 评测器与标准库测试。
-
-**资源与实验进度**：团队自爬语料已冻结 20,000 篇，完成 150 条测试查询的真实 BGE/Qdrant
-四模式 HTTP 评测和 paired bootstrap；池化判定的来源明确记录为 assistant 全文复核，
-不是独立人工 gold。官方 RocketQA 基线包已核验 8,096,668 个 passage、2,000 个 dev 查询、
-9,839 条去重 qrels；固定 BGE revision 的全量向量和 Qdrant 1.16.0 HNSW 快照已通过
-两次独立空实例恢复。词法全量合并已交付 8,578,589 个词项，13 个 A1/compact 文件及
-正常 `DiskIndex` 读取验收通过；冻结的 808 条内部 holdout 四模式 HTTP 评测及四项
-paired bootstrap 已完成并独立复算。Dense 四项质量最高，当前规则 Adaptive 在该集上
-低于固定 Hybrid；完整结果见报告第 8 节。该包没有
-官方 test labels，内部 holdout 不冒称官方 test。
-另在协作版 DuReader 100k 的 1,020 条开发查询上，复验了四种在线模式、BM25S 和同源精确稠密参考。
-规则 Adaptive 减少了向量调用，质量低于固定 Hybrid；详见[报告第 9 节](REPORT.md#9-协作开发集与-router-对照)。
-数据、模型、快照、索引和生成 run 均留在 Git 外；具体结果与边界见 [报告](REPORT.md)
-和 [资源记录](evaluation/RESOURCES.md)。公开网站已部署 20k、100k 与 8M 数据源，
-前端位于阿里云，检索进程和数据留在本机。复现命令见 [多数据集部署](docs/MULTI_DATASET_SERVING.md)。
-
-IDF 正则化 RM3 与基于 `Qwen2.5-1.5B-Instruct` 的确定性受控查询扩写（`online.slm_server` + 写穿缓存）均已在线实装并支持四模式评估；显式布尔/短语约束自动旁路扩写以保持精确过滤语义。完整三规模零泄漏消融、正下界 Min-Max 融合与热态延迟结果见 [`paper/report.pdf`](paper/report.pdf) 与 [`REPORT.md`](REPORT.md)。
+- 支持计算 `nDCG@10`、`Recall@10`、`MRR@10`、`MAP@100` 及平均/P50/P95 延迟，支持 `--fail-on-fallback` 与 `evaluation.compare` 10,000 次配对 Bootstrap 检验（详见 [evaluation/README.md](evaluation/README.md) 与 [evaluation/RESOURCES.md](evaluation/RESOURCES.md)）。
+- 100k 协作子集可通过无正文 ID 重建配方复现（见 [docs/rfc0001-dev-reproduction.md](docs/rfc0001-dev-reproduction.md) 与 [`scripts/rebuild_dureader_mini.py`](scripts/rebuild_dureader_mini.py)）。
+- 论文矢量插图可由仓库内 JSON 收据直接重新生成：
+  ```bash
+  python3 scripts/generate_paper_figures.py
+  ```
+- 结题论文 PDF 编译（需 XeLaTeX 与 Noto CJK 字体）：
+  ```bash
+  cd paper && xelatex report.tex && bibtex report && xelatex report.tex && xelatex report.tex
+  ```

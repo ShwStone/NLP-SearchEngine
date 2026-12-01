@@ -2,6 +2,7 @@
 from contextlib import closing
 import copy
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import sqlite3
@@ -25,6 +26,7 @@ from online.engine import SearchEngine
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@unittest.skipUnless(importlib.util.find_spec("ijson"), "optional ijson required")
 class MergeIndexesTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="merge-index-test-")
