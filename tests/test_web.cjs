@@ -22,7 +22,9 @@ const nodes = Object.fromEntries([
   "#doc-drawer-next-hit", "#doc-drawer-body", "#doc-drawer-copy",
   "#doc-drawer-research",
 ].map((selector) => [selector, {
-  addEventListener() {}, innerHTML: "", textContent: "", hidden: false, value: "",
+  listeners: {},
+  addEventListener(name, handler) { this.listeners[name] = handler; },
+  innerHTML: "", textContent: "", hidden: false, value: "",
   className: "", disabled: false, attributes: {}, scrollTop: 0,
   setAttribute(name, value) { this.attributes[name] = value; },
   getAttribute(name) { return this.attributes[name]; },
@@ -124,6 +126,29 @@ test("HTTP failures clear the previous successful search facts", async () => {
   await context.search({ preventDefault() {} });
   assertFailedSearchIsCleared();
   assert.equal(nodes["#error"].textContent, "vector unavailable");
+});
+
+test("a dropped connection shows an actionable Chinese retry for the same request", async () => {
+  await successfulSearch();
+  const submitted = [];
+  context.fetch = async (_url, options) => {
+    const payload = JSON.parse(options.body);
+    submitted.push(payload);
+    if (submitted.length === 1) throw new TypeError("Failed to fetch");
+    return pageResponse(payload.mode, payload.offset);
+  };
+  await context.executeSearch(10);
+  assertFailedSearchIsCleared();
+  assert.match(nodes["#error"].innerHTML, /请检查网络连接，恢复后重试/);
+  assert.match(nodes["#error"].innerHTML, /data-error-action="retry-network"/);
+  assert.doesNotMatch(nodes["#error"].innerHTML, /Failed to fetch/);
+
+  nodes["#query"].value = "未提交的查询";
+  const retryButton = { getAttribute: () => "retry-network" };
+  await nodes["#error"].listeners.click({ target: { closest: () => retryButton } });
+  assert.deepEqual(submitted[1], submitted[0]);
+  assert.equal(nodes["#page-info"].textContent, "第 2 页");
+  assert.equal(nodes["#error"].hidden, true);
 });
 
 test("non-JSON HTTP failures fall back to the HTTP status", async () => {
@@ -382,6 +407,153 @@ test("dataset-specific searches and pagination include dataset and offset", asyn
   assert.equal(nodes["#prev-page"].disabled, false);
 });
 
+function fakeSearchLocation(href) {
+  const calls = [];
+  const location = { href };
+  const record = (method) => (_state, _title, url) => {
+    location.href = String(url);
+    calls.push({ method, url: location.href });
+  };
+  context.window = {
+    location,
+    history: { pushState: record("push"), replaceState: record("replace") },
+  };
+  return { location, calls };
+}
+
+function pageResponse(mode, offset) {
+  return { ok: true, json: async () => ({
+    took_ms: 3, routing: { executed_mode: mode },
+    results: Array.from({ length: 10 }, (_, index) => ({
+      rank: offset + index + 1, doc_id: `page-${offset}-${index}`, title: "新闻结果",
+      snippet: "新闻正文", score: 1,
+    })),
+  }) };
+}
+
+test("blank submissions and unsubmitted edits do not change the displayed page or share link", async () => {
+  appState.catalog = datasetCatalog();
+  const { location, calls } = fakeSearchLocation("https://search.example/");
+  const requested = [];
+  context.fetch = async (_url, options) => {
+    if (!options.body) return { ok: true, json: async () => fullIndexInfo() };
+    const body = JSON.parse(options.body);
+    requested.push(body);
+    return pageResponse(body.mode, body.offset);
+  };
+  try {
+    nodes["#query"].value = "";
+    await context.selectDataset("news20k");
+    nodes["#query"].value = "中国";
+    nodes["#mode"].value = "lexical";
+    nodes["#k"].value = "10";
+    const submit = () => nodes["#search-form"].listeners.submit({ preventDefault() {} });
+    await submit();
+    await nodes["#next-page"].listeners.click();
+    const displayedUrl = location.href;
+    const writesBeforeValidation = calls.length;
+    assert.equal(new URL(displayedUrl).searchParams.get("offset"), "10");
+    assert.equal(nodes["#page-info"].textContent, "第 2 页");
+
+    nodes["#query"].value = "   ";
+    await submit();
+    assert.match(nodes["#error"].textContent, /请输入搜索内容/);
+    assert.equal(location.href, displayedUrl);
+    assert.equal(calls.length, writesBeforeValidation);
+    assert.equal(nodes["#page-info"].textContent, "第 2 页");
+
+    nodes["#query"].value = "经济";
+    await nodes["#copy-url"].listeners.click();
+    assert.equal(clipboard.written, displayedUrl);
+    assert.equal(location.href, displayedUrl);
+    assert.equal(calls.length, writesBeforeValidation);
+    await nodes["#next-page"].listeners.click();
+    assert.deepEqual(requested.map(({ query, offset }) => [query, offset]), [
+      ["中国", 0], ["中国", 10], ["中国", 20],
+    ]);
+    assert.equal(nodes["#page-info"].textContent, "第 3 页");
+    assert.equal(nodes["#query"].value, "经济");
+    assert.equal(new URL(location.href).searchParams.get("q"), "中国");
+
+    await submit();
+    assert.equal(requested[3].query, "经济");
+    assert.equal(requested[3].offset, 0);
+    assert.equal(nodes["#page-info"].textContent, "第 1 页");
+  } finally {
+    delete context.window;
+  }
+});
+
+test("deep links preserve their requested offset and Back invalidates pending results", async () => {
+  const { location } = fakeSearchLocation("https://search.example/?dataset=news20k&q=China&mode=lexical&k=20&offset=20");
+  let finishSearch;
+  const requested = [];
+  context.fetch = async (url, options) => {
+    if (url === "/datasets") return { ok: true, json: async () => ({
+      datasets: datasetCatalog(), default_dataset: "news20k",
+    }) };
+    if (!options.body) return { ok: true, json: async () => fullIndexInfo() };
+    const body = JSON.parse(options.body);
+    requested.push(body);
+    if (body.query === "pending") return new Promise((resolve) => { finishSearch = resolve; });
+    return pageResponse(body.mode, body.offset);
+  };
+  try {
+    context.applyLocation();
+    await context.loadCatalog();
+    assert.equal(requested[0].offset, 20);
+    assert.equal(new URL(location.href).searchParams.get("offset"), "20");
+    assert.equal(nodes["#page-info"].textContent, "第 2 页");
+    nodes["#query"].value = "pending";
+    const pending = nodes["#search-form"].listeners.submit({ preventDefault() {} });
+    location.href = "https://search.example/?dataset=news20k";
+    await context.restoreSearchLocation();
+    finishSearch(pageResponse("lexical", 0));
+    await pending;
+    assert.match(nodes["#results"].innerHTML, /已选择/);
+    assert.equal(nodes["#pagination"].hidden, true);
+    assert.equal(nodes["#k"].value, "10");
+    assert.equal(nodes["#mode"].value, "adaptive");
+    assert.equal(new URL(location.href).searchParams.has("q"), false);
+  } finally {
+    delete context.window;
+  }
+});
+
+test("comparison resets page offset and switching to a lexical-only dataset runs search", async () => {
+  appState.catalog = datasetCatalog();
+  const { location } = fakeSearchLocation("https://search.example/");
+  const requested = [];
+  context.fetch = async (url, options) => {
+    if (!options.body) return { ok: true, json: async () => fullIndexInfo() };
+    const body = JSON.parse(options.body);
+    requested.push({ url, ...body });
+    return pageResponse(body.mode, body.offset);
+  };
+  try {
+    nodes["#query"].value = "中国";
+    nodes["#mode"].value = "lexical";
+    nodes["#k"].value = "10";
+    await context.selectDataset("news20k", { runQuery: true, offset: 10 });
+    await context.selectModeTab("compare");
+    assert.equal(requested.length, 5);
+    assert.ok(requested.slice(1).every(({ offset }) => offset === 0));
+    assert.equal(new URL(location.href).searchParams.get("view"), "compare");
+    assert.equal(new URL(location.href).searchParams.has("offset"), false);
+    assert.equal(nodes["#compare-btn"].disabled, false);
+
+    await context.selectDataset("mini100k", { runQuery: true, keepView: true, pushHistory: true });
+    assert.equal(requested.length, 6);
+    assert.equal(requested[5].url, "/datasets/mini100k/search");
+    assert.equal(requested[5].mode, "lexical");
+    assert.equal(nodes["#compare-panel"].hidden, true);
+    assert.equal(nodes["#compare-btn"].disabled, true);
+    assert.equal(new URL(location.href).searchParams.has("view"), false);
+  } finally {
+    delete context.window;
+  }
+});
+
 test("a stale response cannot overwrite a newly selected dataset", async () => {
   appState.catalog = datasetCatalog();
   await context.selectDataset("news20k");
@@ -579,12 +751,49 @@ test("SLM expander and fusion presets serialize into hybrid and compare payloads
   await context.compareAllModes();
   assert.equal(compareBodies.length, 4);
   assert.ok(compareBodies.every((b) => b.expander === "slm"));
+  assert.equal(nodes["#status"].textContent, "已完成 4 种检索模式并行对比");
+  assert.equal(nodes["#status"].className, "status success");
   // Even though lexical and adaptive both returned lex-only, paradigm deduplication still marks lex-only as 词法独有!
   assert.match(nodes["#compare-panel"].innerHTML, /词法独有/);
   assert.match(nodes["#compare-panel"].innerHTML, /语义独有/);
   nodes["#expander"].value = "none";
   context.clearCompare();
 });
+
+for (const scenario of [
+  { query: "秦山 AND (", failed: 4, status: "failure", error: "查询在此处意外结束" },
+  { query: '"秦山核电"', failed: 1, status: "", error: "dense 模式无法保证显式词法约束" },
+  { query: "秦山核电", failed: 1, status: "", error: "无法连接检索服务", network: true },
+]) {
+  test(`comparison retains individual outcomes for ${scenario.query}`, async () => {
+    appState.catalog = datasetCatalog();
+    context.fetch = async () => ({ ok: true, json: async () => fullIndexInfo() });
+    await context.selectDataset("news20k");
+    nodes["#query"].value = scenario.query;
+    context.fetch = async (_url, options) => {
+      const { mode } = JSON.parse(options.body);
+      if (scenario.failed === 4 || mode === "dense") {
+        if (scenario.network) throw new TypeError("Failed to fetch");
+        return { ok: false, status: 400, json: async () => ({ error: scenario.error }) };
+      }
+      return mode === "lexical"
+        ? { ok: true, json: async () => ({ results: [] }) }
+        : pageResponse(mode, 0);
+    };
+    await context.compareAllModes();
+
+    const { innerHTML } = nodes["#compare-panel"];
+    const successes = 4 - scenario.failed;
+    assert.equal(innerHTML.match(/class="compare-err"/g)?.length, scenario.failed);
+    assert.equal(innerHTML.match(/class="compare-list"/g)?.length || 0, successes);
+    assert.ok(innerHTML.includes(scenario.error));
+    assert.doesNotMatch(innerHTML, /Failed to fetch/);
+    if (successes) assert.match(innerHTML, /无命中结果/);
+    assert.ok(nodes["#status"].textContent.includes(`${successes} / 4 种模式返回结果`));
+    assert.equal(nodes["#status"].className, `status ${scenario.status}`.trim());
+    context.clearCompare();
+  });
+}
 
 test("sanitizeFollowupQuery removes boolean operators and unbalanced delimiters", () => {
   const cleaned = context.sanitizeFollowupQuery('为什么"预制菜" (中央厨房 AND 餐饮…');
