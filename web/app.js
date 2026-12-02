@@ -98,6 +98,7 @@ const REASON_LABELS = {
 
 const state = {
   catalog: [],
+  defaultDataset: "",
   upstreams: {},
   dataset: "",
   offset: 0,
@@ -113,7 +114,6 @@ const state = {
   info: null,
   activeView: "search", // "search" | "compare"
   lastQuery: "",
-  lastSingleRenderedQuery: "",
   lastLocationSearch: "",
   resultMap: new Map(),
   visitedDocs: new Set(),
@@ -188,6 +188,19 @@ function humanizeErrorMessage(rawMessage, status = 0) {
   }
   return msg || (status ? `请求失败（HTTP ${status}）` : "请求失败，请稍后重试");
 }
+
+async function fetchSearchResource(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (error) {
+    if (error?.name !== "TypeError") throw error;
+    const networkError = new Error("无法连接检索服务。请检查网络连接，恢复后重试。");
+    networkError.isNetworkError = true;
+    throw networkError;
+  }
+}
+
+const RETRY_NETWORK_ACTION = { kind: "retry-network", label: "重试" };
 
 function showError(message, action = null) {
   if (!action) {
@@ -265,14 +278,15 @@ function syncLexicalControls() {
 }
 
 function syncModeTabs() {
-  if (!modeTabs || typeof modeTabs.querySelectorAll !== "function") return;
   const selected = currentDataset();
   const supported = new Set(selected ? selected.modes : ["lexical", "adaptive", "hybrid", "dense"]);
+  if (compareButton) compareButton.disabled = supported.size < 2 || Boolean(state.controller);
+  if (!modeTabs || typeof modeTabs.querySelectorAll !== "function") return;
   const activeKey = state.activeView === "compare" ? "compare" : modeInput.value;
   modeTabs.querySelectorAll("[data-mode-tab]").forEach((tab) => {
     const key = tab.getAttribute("data-mode-tab");
     const isActive = key === activeKey;
-    const isDisabled = key === "compare" ? supported.size < 2 : !supported.has(key);
+    const isDisabled = key === "compare" ? supported.size < 2 || Boolean(state.controller) : !supported.has(key);
     tab.disabled = isDisabled;
     tab.className = `mode-tab${key === "compare" ? " mode-tab-compare" : ""}${isActive ? " active" : ""}`;
     tab.setAttribute("aria-selected", String(isActive));
@@ -999,7 +1013,7 @@ async function openDocument(docId, triggerEl = null) {
   try {
     const options = { headers: { Accept: "application/json" } };
     if (controller) options.signal = controller.signal;
-    const response = await fetch(docEndpoint(docId, query, internalId, activeExpander), options);
+    const response = await fetchSearchResource(docEndpoint(docId, query, internalId, activeExpander), options);
     const data = await response.json().catch(() => null);
     if (serial !== state.drawer.serial) return;
     if (!response.ok || !data || typeof data.text !== "string") {
@@ -1139,16 +1153,15 @@ function renderResponse(data, clientMs = null) {
   observability.hidden = false;
   renderResults(data);
   state.resultCount = count;
-  state.lastSingleRenderedQuery = state.lastQuery;
   setStatus(`检索完成，返回 ${count} 条结果`, "success");
 }
 
 function renderPagination() {
   const k = Number.parseInt(kInput.value, 10) || 10;
-  const candidateCap = Number(state.info?.retrieval?.config?.candidate_k) || 200;
+  const candidateCap = Number(state.info?.retrieval?.search_config?.candidate_k) || 200;
   pagination.hidden = state.resultCount === 0 && state.offset === 0;
   previousPage.disabled = state.offset === 0;
-  const reachedCap = modeInput.value !== "lexical" && state.offset + k >= candidateCap;
+  const reachedCap = modeInput.value !== "lexical" && state.offset + 2 * k > candidateCap;
   if (state.hasMore !== null) {
     nextPage.disabled = !state.hasMore || reachedCap;
   } else {
@@ -1156,7 +1169,7 @@ function renderPagination() {
   }
   const pageNum = Math.floor(state.offset / k) + 1;
   pageInfo.textContent = reachedCap && state.resultCount >= k
-    ? `第 ${pageNum} 页（已达候选池上限 ${candidateCap} 条）`
+    ? `第 ${pageNum} 页（候选池上限 ${candidateCap} 条）`
     : `第 ${pageNum} 页`;
 }
 
@@ -1177,7 +1190,7 @@ function updateUrl(push = false) {
   const url = new URL(window.location.href);
   if (state.dataset) url.searchParams.set("dataset", state.dataset);
   else url.searchParams.delete("dataset");
-  const query = queryInput.value.trim();
+  const query = state.lastQuery;
   if (query) url.searchParams.set("q", query);
   else url.searchParams.delete("q");
   url.searchParams.set("mode", modeInput.value);
@@ -1194,7 +1207,7 @@ function updateUrl(push = false) {
   else url.searchParams.delete("offset");
   url.hash = "";
   state.lastLocationSearch = `${url.pathname}${url.search}`;
-  const method = push ? "pushState" : "replaceState";
+  const method = push && url.href !== window.location.href ? "pushState" : "replaceState";
   window.history[method]({ dataset: state.dataset, view: state.activeView }, "", url);
 }
 
@@ -1216,8 +1229,7 @@ function buildSearchPayload(query, mode, k, offset) {
   return payload;
 }
 
-async function executeSearch(offset = 0) {
-  const query = queryInput.value.trim();
+async function executeSearch(offset = 0, { query = queryInput.value.trim(), pushHistory = false } = {}) {
   if (!query) {
     showError("请输入搜索内容");
     queryInput.focus();
@@ -1227,9 +1239,14 @@ async function executeSearch(offset = 0) {
   const k = Number.isInteger(parsedK) ? Math.max(1, Math.min(200, parsedK)) : 10;
   kInput.value = String(k);
   state.lastQuery = query;
+  state.offset = offset;
   hideError();
+  closeDocumentDrawer();
+  state.resultMap.clear();
   clearObservability();
   clearCompare();
+  syncLexicalControls();
+  updateUrl(pushHistory);
   resultBox.hidden = false;
   if (state.controller) state.controller.abort();
   const serial = ++state.requestSerial;
@@ -1250,7 +1267,7 @@ async function executeSearch(offset = 0) {
       body: JSON.stringify(payload),
     };
     if (controller) options.signal = controller.signal;
-    const response = await fetch(datasetEndpoint("search"), options);
+    const response = await fetchSearchResource(datasetEndpoint("search"), options);
     httpStatus = response.status;
     const data = await response.json().catch(() => null);
     if (serial !== state.requestSerial || requestedDataset !== state.dataset) return;
@@ -1262,11 +1279,9 @@ async function executeSearch(offset = 0) {
       throw err;
     }
     if (!Array.isArray(data?.results)) throw new Error("搜索响应格式无效");
-    state.offset = offset;
     saveRecentQuery(query);
     renderResponse(data, Date.now() - started);
     renderPagination();
-    updateUrl(false);
   } catch (error) {
     if (serial !== state.requestSerial || error?.name === "AbortError") return;
     resultBox.innerHTML = "";
@@ -1276,7 +1291,9 @@ async function executeSearch(offset = 0) {
     setStatus("检索失败", "failure");
     const message = error instanceof Error ? error.message : humanizeErrorMessage("", httpStatus);
     const rawErr = error?.rawError || "";
-    if (/dense 模式无法保证显式词法约束/.test(rawErr)) {
+    if (error?.isNetworkError) {
+      showError(message, RETRY_NETWORK_ACTION);
+    } else if (/dense 模式无法保证显式词法约束/.test(rawErr)) {
       showError(message, { kind: "switch-hybrid", label: "一键切换至混合召回 (Hybrid) 重试" });
     } else if (/显式布尔\/短语约束不支持 query expansion/.test(rawErr)) {
       showError(message, { kind: "disable-expander", label: "关闭查询扩写并重试" });
@@ -1286,16 +1303,15 @@ async function executeSearch(offset = 0) {
   } finally {
     if (serial === state.requestSerial) {
       submitButton.disabled = false;
+      state.controller = null;
       syncModeTabs();
       resultBox.setAttribute("aria-busy", "false");
-      state.controller = null;
     }
   }
 }
 
-async function compareAllModes() {
+async function compareAllModes({ query = queryInput.value.trim(), pushHistory = false } = {}) {
   if (!comparePanel) return;
-  const query = queryInput.value.trim();
   if (!query) {
     showError("请先输入查询内容，再执行四模式对比");
     queryInput.focus();
@@ -1305,12 +1321,16 @@ async function compareAllModes() {
   const modes = (dataset && Array.isArray(dataset.modes) && dataset.modes.length)
     ? ["lexical", "dense", "hybrid", "adaptive"].filter((m) => dataset.modes.includes(m))
     : ["lexical", "dense", "hybrid", "adaptive"];
+  if (modes.length < 2) return;
   state.lastQuery = query;
+  state.offset = 0;
   state.activeView = "compare";
   syncLexicalControls();
   syncModeTabs();
-  updateUrl(false);
+  updateUrl(pushHistory);
   hideError();
+  closeDocumentDrawer();
+  state.resultMap.clear();
   clearObservability();
   pagination.hidden = true;
   if (state.controller) state.controller.abort();
@@ -1324,10 +1344,10 @@ async function compareAllModes() {
   comparePanel.hidden = false;
   comparePanel.innerHTML = '<div class="compare-loading">正在并行执行四模式检索对比，请稍候…</div>';
   resultBox.hidden = true;
+  resultBox.setAttribute("aria-busy", "false");
   try {
     const useSlm = expanderInput?.value === "slm";
     const entries = await Promise.all(modes.map(async (mode) => {
-      const started = Date.now();
       const bodyPayload = { query, mode, k: 5, offset: 0 };
       if (useSlm) bodyPayload.expander = "slm";
       if (mode === "hybrid" || mode === "adaptive") {
@@ -1339,27 +1359,43 @@ async function compareAllModes() {
         body: JSON.stringify(bodyPayload),
       };
       if (controller) options.signal = controller.signal;
-      const response = await fetch(datasetEndpoint("search"), options);
-      const data = await response.json().catch(() => null);
-      return { mode, ok: response.ok, status: response.status, data, clientMs: Date.now() - started };
+      try {
+        const response = await fetchSearchResource(datasetEndpoint("search"), options);
+        const data = await response.json().catch((error) => {
+          if (error?.name === "AbortError") throw error;
+          return null;
+        });
+        if (!response.ok) {
+          return { mode, error: humanizeErrorMessage(data?.error, response.status) };
+        }
+        if (!Array.isArray(data?.results)) return { mode, error: "搜索响应格式无效" };
+        return { mode, data };
+      } catch (error) {
+        if (error?.name === "AbortError") throw error;
+        return {
+          mode,
+          error: error instanceof Error ? error.message : "对比请求失败",
+          isNetworkError: error?.isNetworkError,
+        };
+      }
     }));
     if (serial !== state.requestSerial || requestedDataset !== state.dataset) return;
-    saveRecentQuery(query);
+    const successful = entries.filter((entry) => entry.data);
+    if (successful.length) saveRecentQuery(query);
     const source = sourceMetaFor(state.dataset);
 
     // Track distinct paradigm presence (Lexical vs Dense) so Adaptive sharing Lexical doesn't mask lexical-unique hits
     const lexDocs = new Set(
-      (entries.find((e) => e.mode === "lexical" && e.ok)?.data?.results || []).map((r) => r.doc_id),
+      (successful.find((entry) => entry.mode === "lexical")?.data.results || []).map((r) => r.doc_id),
     );
     const denseDocs = new Set(
-      (entries.find((e) => e.mode === "dense" && e.ok)?.data?.results || []).map((r) => r.doc_id),
+      (successful.find((entry) => entry.mode === "dense")?.data.results || []).map((r) => r.doc_id),
     );
 
     const cards = entries.map((entry) => {
       const label = MODE_LABELS[entry.mode] || entry.mode;
-      if (!entry.ok || !Array.isArray(entry.data?.results)) {
-        const msg = humanizeErrorMessage(entry.data?.error || "", entry.status);
-        return `<article class="compare-col"><header class="compare-col-head"><div><span class="compare-mode-tag">${escapeHtml(entry.mode.toUpperCase())}</span><h3>${escapeHtml(label)}</h3></div><span class="compare-ms">不可用</span></header><p class="compare-err">${escapeHtml(msg)}</p></article>`;
+      if (!entry.data) {
+        return `<article class="compare-col"><header class="compare-col-head"><div><span class="compare-mode-tag">${escapeHtml(entry.mode.toUpperCase())}</span><h3>${escapeHtml(label)}</h3></div><span class="compare-ms">不可用</span></header><p class="compare-err">${escapeHtml(entry.error)}</p></article>`;
       }
       const routing = entry.data.routing || {};
       const timings = entry.data.timings_ms || {};
@@ -1423,10 +1459,10 @@ async function compareAllModes() {
     }).join("");
     const presetLabel = FUSION_PRESETS[fusionPresetInput?.value || "rrf_default"]?.label || "等权 RRF";
     const slmNote = useSlm ? " · 已启用 Qwen2.5 SLM 扩写" : "";
-    const expSource = entries.find((e) => e.ok && (e.data?.routing?.expansion || e.data?.expanded?.length))
-      || entries.find((e) => e.ok);
-    const expansionInner = useSlm
-      ? buildExpansionPanelHtml(expSource?.data?.expanded, expSource?.data?.routing, "slm", query)
+    const expSource = successful.find((entry) => entry.data.routing?.expansion || entry.data.expanded?.length)
+      || successful[0];
+    const expansionInner = useSlm && expSource
+      ? buildExpansionPanelHtml(expSource.data.expanded, expSource.data.routing, "slm", query)
       : "";
     const expansionBlock = expansionInner
       ? `<div class="compare-expansion"><div class="expanded-terms">${expansionInner}</div></div>`
@@ -1441,31 +1477,44 @@ async function compareAllModes() {
       </div>
       ${expansionBlock}
       <div class="compare-grid">${cards}</div>`;
-    setStatus(`已完成 ${entries.length} 种检索模式并行对比`, "success");
+    if (successful.length === entries.length) {
+      setStatus(`已完成 ${entries.length} 种检索模式并行对比`, "success");
+    } else if (successful.length) {
+      setStatus(`部分模式对比成功，${successful.length} / ${entries.length} 种模式返回结果`);
+    } else {
+      setStatus(`对比失败，0 / ${entries.length} 种模式返回结果`, "failure");
+      if (entries.every((entry) => entry.isNetworkError)) showError(entries[0].error, RETRY_NETWORK_ACTION);
+    }
   } catch (error) {
     if (serial !== state.requestSerial || error?.name === "AbortError") return;
-    clearCompare();
-    resultBox.hidden = false;
+    comparePanel.innerHTML = "";
     setStatus("对比失败", "failure");
     showError(error instanceof Error ? error.message : "对比请求失败");
   } finally {
     if (serial === state.requestSerial) {
       submitButton.disabled = false;
-      syncModeTabs();
       state.controller = null;
+      syncModeTabs();
     }
   }
 }
 
 async function search(event) {
   event.preventDefault();
-  state.offset = 0;
-  updateUrl(true);
+  return runCurrentView();
+}
+
+function runCurrentView(query = queryInput.value.trim()) {
   if (state.activeView === "compare") {
-    await compareAllModes();
-  } else {
-    await executeSearch(0);
+    return compareAllModes({ query, pushHistory: true });
   }
+  return executeSearch(0, { query, pushHistory: true });
+}
+
+function applySearchSettings() {
+  const query = queryInput.value.trim() || state.lastQuery;
+  if (query) return runCurrentView(query);
+  updateUrl(true);
 }
 
 async function loadIndexInfo() {
@@ -1485,6 +1534,7 @@ async function loadIndexInfo() {
     indexSummary.textContent = indexSummaryText(data);
     identityFactsBox.innerHTML = renderIdentityFacts(data);
     indexDetails.hidden = false;
+    if (!pagination.hidden && state.activeView === "search") renderPagination();
   } catch (err) {
     if (err?.name === "AbortError" || serial !== state.infoSerial || requestedDataset !== state.dataset) return;
     indexSummary.textContent = "索引信息暂不可用";
@@ -1512,7 +1562,8 @@ function renderDomainHint(datasetId) {
   domainHintBox.innerHTML = `<span>${escapeHtml(rec.summary)}</span>`
     + `<span class="domain-hint-actions">`
     + `<button type="button" class="hint-action-btn" data-apply-domain="${escapeHtml(datasetId)}">${escapeHtml(rec.preset.label)}</button>`
-    + `<button type="button" class="hint-action-btn" data-open-compare="1">四模式同题对比</button>`
+    + (currentDataset()?.modes.length > 1
+      ? '<button type="button" class="hint-action-btn" data-open-compare="1">多模式同题对比</button>' : "")
     + `</span>`;
   domainHintBox.hidden = false;
 }
@@ -1553,53 +1604,51 @@ function renderCatalog() {
   if (!supported.has(modeInput.value)) modeInput.value = supported.has("adaptive") ? "adaptive" : "lexical";
   syncLexicalControls();
   syncModeTabs();
-  if (compareButton) compareButton.disabled = supported.size < 2;
 }
 
 async function selectDataset(datasetId, { initial = false, runQuery = false, offset = 0, keepView = false, pushHistory = false } = {}) {
-  if (!state.catalog.some((dataset) => dataset.id === datasetId)) return;
-  const preserveCompare = keepView && state.activeView === "compare";
+  const dataset = state.catalog.find((row) => row.id === datasetId);
+  if (!dataset) return;
+  state.dataset = datasetId;
+  state.activeView = keepView && dataset.modes.length > 1 ? "compare" : "search";
+  state.info = null;
+  renderCatalog();
+  const infoPromise = loadIndexInfo();
+  if (runQuery && queryInput.value.trim()) {
+    if (state.activeView === "compare") {
+      await compareAllModes({ pushHistory });
+    } else {
+      await executeSearch(offset, { pushHistory });
+    }
+  } else {
+    renderReady(initial ? "" : `已切换到 ${dataset.label}`);
+    updateUrl(pushHistory);
+  }
+  await infoPromise;
+}
+
+function renderReady(status = "") {
   closeDocumentDrawer();
   if (state.controller) state.controller.abort();
   state.requestSerial += 1;
   state.controller = null;
   submitButton.disabled = false;
-  state.dataset = datasetId;
+  state.lastQuery = "";
   state.offset = 0;
   state.resultCount = 0;
   state.totalHits = null;
   state.hasMore = null;
-  state.info = null;
-  state.lastSingleRenderedQuery = "";
   state.resultMap.clear();
-  renderCatalog();
   clearObservability();
-  if (!preserveCompare) {
-    clearCompare();
-  }
+  clearCompare();
+  syncLexicalControls();
   hideError();
   pagination.hidden = true;
   resultBox.setAttribute("aria-busy", "false");
-  setStatus(initial ? "" : `已切换到 ${currentDataset().label}`);
-  updateUrl(pushHistory);
-
-  const shouldRun = runQuery && Boolean(queryInput.value.trim());
-  if (!shouldRun) {
-    resultBox.hidden = false;
-    resultBox.innerHTML = `<div class="empty-state"><span class="empty-index">READY</span><h2>已选择 ${escapeHtml(currentDataset().label)}</h2><p>输入问题或点击上方示例开始检索，点击结果即可展开高亮全文。</p></div>`;
-    await loadIndexInfo();
-    return;
-  }
-  // Fire index info in parallel without blocking active query execution or flashing READY state
-  const infoPromise = loadIndexInfo();
-  if (preserveCompare || state.requestedView === "compare") {
-    state.requestedView = "search";
-    await compareAllModes();
-  } else {
-    resultBox.hidden = false;
-    await executeSearch(offset);
-  }
-  await infoPromise;
+  setStatus(status);
+  resultBox.hidden = false;
+  const label = currentDataset()?.label || "数据源";
+  resultBox.innerHTML = `<div class="empty-state"><span class="empty-index">READY</span><h2>已选择 ${escapeHtml(label)}</h2><p>输入问题或点击上方示例开始检索，点击结果即可展开高亮全文。</p></div>`;
 }
 
 async function loadCatalog() {
@@ -1608,8 +1657,9 @@ async function loadCatalog() {
   const data = await response.json();
   if (!Array.isArray(data?.datasets) || !data.datasets.length) throw new Error("invalid dataset catalog");
   state.catalog = data.datasets;
+  state.defaultDataset = data.default_dataset;
   const requested = typeof window === "undefined" ? "" : new URL(window.location.href).searchParams.get("dataset");
-  const selected = state.catalog.some((row) => row.id === requested) ? requested : data.default_dataset;
+  const selected = state.catalog.some((row) => row.id === requested) ? requested : state.defaultDataset;
   await selectDataset(selected, {
     initial: true,
     runQuery: Boolean(queryInput.value.trim()),
@@ -1655,9 +1705,8 @@ function applyLocation() {
   const params = currentUrl.searchParams;
   const query = params.get("q") || "";
   queryInput.value = query;
-  if (["lexical", "dense", "hybrid", "adaptive"].includes(params.get("mode"))) {
-    modeInput.value = params.get("mode");
-  }
+  const mode = params.get("mode");
+  modeInput.value = ["lexical", "dense", "hybrid", "adaptive"].includes(mode) ? mode : "adaptive";
   if (scorerInput && ["bm25", "tfidf"].includes(params.get("scorer"))) {
     scorerInput.value = params.get("scorer");
   } else if (scorerInput) {
@@ -1675,7 +1724,7 @@ function applyLocation() {
   }
   state.requestedView = params.get("view") === "compare" ? "compare" : "search";
   state.activeView = state.requestedView;
-  if (["10", "20", "50"].includes(params.get("k"))) kInput.value = params.get("k");
+  kInput.value = ["10", "20", "50"].includes(params.get("k")) ? params.get("k") : "10";
   const parsedOffset = Number.parseInt(params.get("offset") || "0", 10);
   state.requestedOffset = Number.isInteger(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
   syncLexicalControls();
@@ -1684,10 +1733,11 @@ function applyLocation() {
 }
 
 async function copySearchUrl() {
-  updateUrl(false);
   const original = copyUrlButton.textContent;
   try {
-    await navigator.clipboard.writeText(window.location.href);
+    const url = new URL(window.location.href);
+    url.hash = "";
+    await navigator.clipboard.writeText(url.href);
     copyUrlButton.textContent = "链接已复制";
   } catch (_) {
     copyUrlButton.textContent = "复制失败";
@@ -1696,11 +1746,11 @@ async function copySearchUrl() {
 }
 
 function changePage(direction) {
+  if (!state.lastQuery || state.activeView !== "search" || pagination.hidden) return;
+  if ((direction < 0 && previousPage.disabled) || (direction > 0 && nextPage.disabled)) return;
   const k = Number.parseInt(kInput.value, 10) || 10;
   const offset = Math.max(0, state.offset + direction * k);
-  state.offset = offset;
-  updateUrl(true);
-  return executeSearch(offset).then(() => {
+  return executeSearch(offset, { query: state.lastQuery, pushHistory: true }).then(() => {
     if (typeof resultBox.scrollIntoView === "function") resultBox.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 }
@@ -1738,23 +1788,16 @@ async function loadBenchmarks() {
 
 function selectModeTab(mode) {
   if (mode === "compare") {
-    state.activeView = "compare";
-    updateUrl(true);
-    compareAllModes();
-    return;
+    return compareAllModes({ pushHistory: true });
   }
   if (!["lexical", "adaptive", "hybrid", "dense"].includes(mode)) return;
   const opt = Array.from(modeInput.options || []).find((item) => item.value === mode);
   if (opt && opt.disabled) return;
   modeInput.value = mode;
   state.activeView = "search";
-  state.offset = 0;
   syncLexicalControls();
   syncModeTabs();
-  updateUrl(true);
-  if (queryInput.value.trim()) {
-    executeSearch(0);
-  }
+  return applySearchSettings();
 }
 
 function sanitizeFollowupQuery(rawTitle) {
@@ -1812,15 +1855,13 @@ if (domainHintBox) {
       if (fusionPresetInput && FUSION_PRESETS[rec.fusionPreset]) fusionPresetInput.value = rec.fusionPreset;
       if (expanderInput) expanderInput.value = rec.expander;
       state.activeView = "search";
-      state.offset = 0;
       syncLexicalControls();
       syncModeTabs();
       if (!queryInput.value.trim()) {
         const ex = currentDataset()?.examples?.[0] || "";
         if (ex) queryInput.value = ex;
       }
-      updateUrl(true);
-      if (queryInput.value.trim()) executeSearch(0);
+      applySearchSettings();
       return;
     }
     if (event.target?.closest?.("[data-open-compare]")) {
@@ -1828,8 +1869,7 @@ if (domainHintBox) {
         const ex = currentDataset()?.examples?.[0] || "";
         if (ex) queryInput.value = ex;
       }
-      updateUrl(true);
-      compareAllModes();
+      compareAllModes({ pushHistory: true });
     }
   });
 }
@@ -1838,16 +1878,18 @@ if (errorBox) {
     const actionBtn = event.target?.closest?.("[data-error-action]");
     if (!actionBtn) return;
     const kind = actionBtn.getAttribute("data-error-action");
+    if (kind === "retry-network") {
+      if (state.activeView === "compare") return compareAllModes({ query: state.lastQuery });
+      return executeSearch(state.offset, { query: state.lastQuery });
+    }
     if (kind === "switch-hybrid") {
       modeInput.value = "hybrid";
       syncLexicalControls();
       syncModeTabs();
-      updateUrl(true);
-      executeSearch(0);
+      return executeSearch(0, { query: state.lastQuery, pushHistory: true });
     } else if (kind === "disable-expander") {
       if (expanderInput) expanderInput.value = "none";
-      updateUrl(true);
-      executeSearch(0);
+      return executeSearch(0, { query: state.lastQuery, pushHistory: true });
     }
   });
 }
@@ -1862,10 +1904,7 @@ exampleQueries.addEventListener("click", (event) => {
     syncLexicalControls();
     syncModeTabs();
   }
-  state.offset = 0;
-  updateUrl(true);
-  if (state.activeView === "compare") compareAllModes();
-  else executeSearch(0);
+  runCurrentView();
 });
 if (recentQueriesBox) {
   recentQueriesBox.addEventListener("click", (event) => {
@@ -1876,10 +1915,7 @@ if (recentQueriesBox) {
     const chip = event.target?.closest?.("[data-recent]");
     if (!chip) return;
     queryInput.value = chip.getAttribute("data-recent") || "";
-    state.offset = 0;
-    updateUrl(true);
-    if (state.activeView === "compare") compareAllModes();
-    else executeSearch(0);
+    runCurrentView();
   });
 }
 if (modeTabs) {
@@ -1932,37 +1968,21 @@ previousPage.addEventListener("click", () => changePage(-1));
 nextPage.addEventListener("click", () => changePage(1));
 copyUrlButton.addEventListener("click", copySearchUrl);
 modeInput.addEventListener("change", () => {
-  syncLexicalControls();
-  syncModeTabs();
-  updateUrl(true);
-  if (queryInput.value.trim()) executeSearch(0);
+  selectModeTab(modeInput.value);
 });
 if (scorerInput) scorerInput.addEventListener("change", () => {
-  updateUrl(true);
-  if (queryInput.value.trim() && modeInput.value === "lexical" && state.activeView === "search") executeSearch(0);
+  if (modeInput.value === "lexical" && state.activeView === "search") applySearchSettings();
 });
-if (expanderInput) expanderInput.addEventListener("change", () => {
-  updateUrl(true);
-  if (!queryInput.value.trim()) return;
-  if (state.activeView === "compare") compareAllModes();
-  else executeSearch(0);
-});
+if (expanderInput) expanderInput.addEventListener("change", applySearchSettings);
 if (fusionPresetInput) fusionPresetInput.addEventListener("change", () => {
-  updateUrl(true);
-  if (!queryInput.value.trim()) return;
-  if (state.activeView === "compare") compareAllModes();
-  else if (modeInput.value === "hybrid" || modeInput.value === "adaptive") executeSearch(0);
+  if (state.activeView === "compare" || modeInput.value === "hybrid" || modeInput.value === "adaptive") {
+    applySearchSettings();
+  }
 });
 if (comparePanel) {
   comparePanel.addEventListener("click", (event) => {
     if (event.target?.closest?.("#close-compare")) {
-      clearCompare();
-      resultBox.hidden = false;
-      updateUrl(true);
-      const q = queryInput.value.trim();
-      if (q && (q !== state.lastSingleRenderedQuery || observability.hidden)) {
-        executeSearch(state.offset);
-      }
+      executeSearch(0, { query: state.lastQuery, pushHistory: true });
       return;
     }
     const openEl = event.target?.closest?.("[data-open-doc]");
@@ -1986,9 +2006,8 @@ if (comparePanel) {
   });
 }
 kInput.addEventListener("change", () => {
-  state.offset = 0;
-  updateUrl(true);
-  if (queryInput.value.trim() && state.activeView === "search") executeSearch(0);
+  if (state.activeView === "search") applySearchSettings();
+  else updateUrl(true);
 });
 
 if (docDrawerBackdrop) docDrawerBackdrop.addEventListener("click", closeDocumentDrawer);
@@ -2020,10 +2039,7 @@ if (docDrawerResearch) {
     if (!nextQuery) return;
     closeDocumentDrawer();
     queryInput.value = nextQuery;
-    state.offset = 0;
-    updateUrl(true);
-    if (state.activeView === "compare") compareAllModes();
-    else executeSearch(0);
+    runCurrentView();
   });
 }
 
@@ -2059,36 +2075,34 @@ if (navLinks) {
   });
 }
 
+function restoreSearchLocation() {
+  const nextUrl = new URL(window.location.href);
+  const nextSearch = `${nextUrl.pathname}${nextUrl.search}`;
+  if (nextSearch === state.lastLocationSearch) {
+    if (nextUrl.hash) scrollToAnchor(nextUrl.hash);
+    return;
+  }
+  const location = applyLocation();
+  const id = nextUrl.searchParams.get("dataset");
+  const requested = state.catalog.some((row) => row.id === id) ? id : state.defaultDataset;
+  const hasQuery = Boolean(queryInput.value.trim());
+  if (requested && requested !== state.dataset) {
+    return selectDataset(requested, {
+      runQuery: hasQuery,
+      offset: location.offset,
+      keepView: location.view === "compare",
+    });
+  }
+  const dataset = currentDataset();
+  if (location.view === "compare" && dataset?.modes.length < 2) state.activeView = "search";
+  renderCatalog();
+  if (!hasQuery) return renderReady();
+  if (state.activeView === "compare") return compareAllModes();
+  return executeSearch(location.offset);
+}
+
 if (typeof window !== "undefined") {
-  window.addEventListener("popstate", () => {
-    const nextUrl = new URL(window.location.href);
-    const nextSearch = `${nextUrl.pathname}${nextUrl.search}`;
-    if (nextSearch === state.lastLocationSearch) {
-      if (nextUrl.hash) scrollToAnchor(nextUrl.hash);
-      return;
-    }
-    const location = applyLocation();
-    const requested = nextUrl.searchParams.get("dataset");
-    const hasQuery = Boolean(queryInput.value.trim());
-    if (requested && requested !== state.dataset && state.catalog.some((row) => row.id === requested)) {
-      selectDataset(requested, {
-        runQuery: hasQuery,
-        offset: location.offset,
-        keepView: location.view === "compare",
-      });
-    } else if (hasQuery) {
-      if (location.view === "compare") compareAllModes();
-      else executeSearch(location.offset);
-    } else {
-      clearObservability();
-      clearCompare();
-      hideError();
-      pagination.hidden = true;
-      resultBox.hidden = false;
-      const dsLabel = currentDataset()?.label || "数据源";
-      resultBox.innerHTML = `<div class="empty-state"><span class="empty-index">READY</span><h2>已选择 ${escapeHtml(dsLabel)}</h2><p>输入问题或点击上方示例开始检索，点击结果即可展开高亮全文。</p></div>`;
-    }
-  });
+  window.addEventListener("popstate", restoreSearchLocation);
   document.addEventListener("keydown", (event) => {
     if (docDrawer && !docDrawer.hidden) {
       if (event.key === "Escape") {
